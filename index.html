@@ -1759,7 +1759,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261202-2140';
+var APP_VERSION = '20261204-0050';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -12566,14 +12566,16 @@ function swapSegOf(variant){ var m = String(variant || '').split('・').map(func
 function stripSwapSeg(variant){ return String(variant || '').split('・').filter(function(x){ return !/^沒貨(改.+|不用)$/.test(x.trim()); }).join('・'); }
 function askSwapChoice(product, opt){
 return new Promise(function(resolve){
-var alts = (product.options || []).filter(function(o){ return o !== opt && !/不指定|隨機/.test(o); });
+var alts = (product.options || []).filter(function(o){ return o !== opt && !/不指定|隨機/.test(o) && !/缺貨|完售|售完|賣完|sold\s*out/i.test(o); });
+// 有「不指定／隨機」的商品（扭蛋）：最後一個選項改成「沒貨就改不指定」，跟扭蛋規則一致
+var fbOpt = (product.options || []).filter(function(o){ return /不指定|隨機/.test(o) && !/缺貨|完售|售完|賣完/.test(o); })[0] || '';
 var ov = document.createElement('div');
 ov.className = 'pick-agree-ov';
 ov.innerHTML = '<div class="pick-agree">'
 + '<p class="sw-title">「'+escHtml(opt)+'」如果現場沒貨？</p>'
 + '<p class="sw-desc">請選一個，沒貨時會照你的選擇處理。<br>改買的話，價格照實際買到的那個算，結單時統一計算。</p>'
 + alts.map(function(o){ var pr = productUnitPrice(product, o); return '<button type="button" class="sw-alt" data-alt="'+escAttr(o)+'"><span>改買「'+escHtml(o)+'」</span>'+(pr ? '<small>NT$'+pr+'</small>' : '')+'</button>'; }).join('')
-+ '<button type="button" class="sw-none" data-alt="">不用，沒貨就取消</button>'
++ (fbOpt ? '<button type="button" class="sw-alt sw-fb" data-alt="'+escAttr(fbOpt)+'"><span>都不要，沒貨就改「'+escHtml(fbOpt)+'」</span>'+(productUnitPrice(product, fbOpt) ? '<small>NT$'+productUnitPrice(product, fbOpt)+'</small>' : '')+'</button>' : '<button type="button" class="sw-none" data-alt="">不用，沒貨就取消</button>')
 + '<button type="button" class="pa-cancel" data-cancel="1">先不要，回去改</button>'
 + '</div>';
 document.body.appendChild(ov);
@@ -12616,7 +12618,8 @@ return;
 finalPrice = productUnitPrice(orderModalProduct, orderModalOption) + extra;
 }
 var swapSeg = '';
-if(hasOpts && orderModalProduct.optionSwap && (orderModalProduct.options || []).length >= 2){
+// 選「不指定／隨機」的不用問：本來就沒指定，沒貨直接按缺貨
+if(hasOpts && orderModalProduct.optionSwap && (orderModalProduct.options || []).length >= 2 && !/不指定|隨機/.test(orderModalOption || '')){
 swapSeg = await askSwapChoice(orderModalProduct, orderModalOption);
 if(!swapSeg){ btn.disabled = false; btn.textContent = '加入喊單'; return; }
 }
