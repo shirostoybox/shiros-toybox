@@ -696,6 +696,8 @@ p.inv-cost.is-todo{ font-size:12px; color:var(--muted); background:var(--bg); bo
 .my-row-note{ margin:6px 0 0; padding:7px 9px; border-radius:8px; background:#F5F3FF; color:#5B21B6; font-size:12px; font-weight:700; line-height:1.6; }
 .my-row-meta{ display:flex; justify-content:space-between; align-items:center; margin-top:5px; font-size:11px; color:var(--muted); }
 .my-row-del{ border:none; background:none; padding:0 2px; color:var(--ignis-deep); font-size:12px; font-weight:700; text-decoration:underline; font-family:var(--font-body); }
+.rm-left{ display:inline-block; margin-left:2px; font-size:11px; font-weight:500; color:var(--muted); text-decoration:none; }
+.rm-expired{ font-size:11px; font-weight:500; color:var(--muted); white-space:nowrap; }
 .order-card{ background:var(--card); border:1px solid var(--line); border-radius:var(--r-md); padding:14px; }
 .order-top{ display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
 .order-no{ font-family:var(--font-display); font-size:13px; font-weight:700; color:var(--muted); }
@@ -1759,7 +1761,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261204-0050';
+var APP_VERSION = '20261204-2330';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -12779,13 +12781,21 @@ return '<div class="my-sec">'
 + '</div>';
 }).join('');
 }
+// 喊單後 15 分鐘內客人可以自己移除，超過就要私訊（後台 member-api 也會擋）
+var ORDER_REMOVE_MIN = 15;
+function orderRemoveLeftMin(o){ var t = new Date(o && o.created_at || 0).getTime(); if(!t) return 0; return Math.ceil((t + ORDER_REMOVE_MIN*60000 - Date.now()) / 60000); }
+function orderRemoveCtl(o, cls, extraStyle){
+var left = orderRemoveLeftMin(o);
+if(left > 0) return '<button type="button" class="'+cls+'" data-order-id="'+o.id+'"'+(extraStyle ? ' style="'+extraStyle+'"' : '')+'>移除<span class="rm-left">（剩 '+left+' 分）</span></button>';
+return '<span class="rm-expired"'+(extraStyle ? ' style="'+extraStyle+'"' : '')+'>已過 '+ORDER_REMOVE_MIN+' 分鐘・要取消請私訊 ♡</span>';
+}
 function orderCardHTML(o){
 var total = o.price ? (o.price * o.quantity) : null;
 var statusClass = 'order-status';
 if(o.status === '已確認') statusClass = 'order-status order-status--confirmed';
 else if(o.status === '缺貨已幫您取消') statusClass = 'order-status order-status--cancelled';
 var deleteBtn = (o.status === '待確認' && !(Number(o.deposit_amount || 0) > 0))
-? '<button type="button" class="settle-item-delete my-order-delete" data-order-id="'+o.id+'" style="margin-top:8px;">移除</button>'
+? orderRemoveCtl(o, 'settle-item-delete my-order-delete', 'margin-top:8px;')
 : '';
 var depositAmount = Number(o.deposit_amount || 0);
 // 需要訂金的商品：狀態標籤直接寫出訂金狀態，客人一看就知道要不要先付訂
@@ -12822,7 +12832,7 @@ depositHtml = '<p class="my-row-dep is-paid">'+(paidFull ? '💳已付清 NT$' :
 depositHtml = '<p class="my-row-dep">💰需付訂金 NT$'+Math.round(total/2)+'（商品金額一半）<br><span style="font-weight:500;">會用 LINE 通知您付訂金，請留意 LINE 訊息 📢<br>若最後沒買到，訂金將全額退還 ♡</span></p>';
 }
 var thumb = o.product_id ? '<img class="my-row-img" src="'+productThumbUrl(o.product_id)+'" data-full="'+productImageUrl(o.product_id)+'" alt="" loading="lazy" decoding="async" onerror="if(thumbImgFail(this))return;this.style.visibility=\'hidden\';">' : '<span class="my-row-img"></span>';
-var delLink = (o.status === '待確認' && !(depositAmount > 0)) ? '<button type="button" class="my-order-delete my-row-del" data-order-id="'+o.id+'">移除</button>' : '';
+var delLink = (o.status === '待確認' && !(depositAmount > 0)) ? orderRemoveCtl(o, 'my-order-delete my-row-del') : '';
 return '<div class="my-row'+(o.status === '缺貨已幫您取消' ? ' is-cancel' : '')+'">'
 + thumb
 + '<div class="my-row-main">'
@@ -13183,7 +13193,7 @@ var nameHtml = (o.is_luxury ? '🏷️ ' : '')+o.product_name+(o.variant?'（'+o
 + (isConfirmed ? '' : '<br><span class="settle-item-pending-note">尚未確認，這次無法結單</span>')
 + (depositPaid > 0 ? '<br><span style="font-size:11.5px;color:var(--muted);">'+(depositPaid >= lineTotal ? '💳已付清 NT$' : '💰已付 NT$')+depositPaid+'（結單時扣除）</span>' : '');
 var rightHtml = '<span style="display:flex;flex-direction:column;align-items:flex-end;">NT$'+lineTotal
-+ ((isConfirmed || depositPaid > 0) ? '' : '<button type="button" class="settle-item-delete" data-order-id="'+o.id+'">移除</button>')
++ ((isConfirmed || depositPaid > 0) ? '' : orderRemoveCtl(o, 'settle-item-delete'))
 + '</span>';
 return '<div class="'+rowClass+'"><span>'+nameHtml+'</span>'+rightHtml+'</div>';
 }).join('');
@@ -13204,7 +13214,7 @@ var note = document.getElementById('settleBlockNote');
 if(pc._unconfirmedCount > 0){
 btn.disabled = true;
 note.style.display = 'block';
-note.textContent = '還有 '+pc._unconfirmedCount+' 件商品尚未確認，請稍候，或點上面「移除」先拿掉，才能送出結單';
+note.textContent = '還有 '+pc._unconfirmedCount+' 件商品等待確認中，確認完就能結單 ♡';
 } else {
 btn.disabled = false;
 note.style.display = 'none';
