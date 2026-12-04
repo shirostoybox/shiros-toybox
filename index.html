@@ -544,6 +544,10 @@ p.inv-cost.is-todo{ font-size:12px; color:var(--muted); background:var(--bg); bo
 .adm-bulk-btn:disabled{ opacity:.6; }
 .adm-bulk-n{ margin:8px 0 0; font-size:12px; color:var(--muted); line-height:1.6; }
 .adm-sum.is-self{ background:#E0E7FF; color:#3730A3; }
+.adm-sum.is-ship-solo{ background:#DCFCE7; color:#166534; font-weight:800; }
+.adm-sum.is-ship-both{ background:#EDE9FE; color:#5B21B6; font-weight:800; }
+.adm-ship-split{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;padding:10px;border-radius:var(--r-md);background:#F5F3FF;border:1.5px solid #DDD6FE}
+.adm-ship-split .adm-area-chips-l{width:100%;font-size:12.5px;font-weight:800;color:#5B21B6}
 .adm-sum.is-k{ background:#FFF1C2; color:#8A5A00; }
 .inv-tag{ margin:6px 0 2px; padding:6px 10px; border-radius:10px; font-size:12.5px; font-weight:700; line-height:1.5; }
 .inv-tag.is-ok{ background:#EEF6FF; color:#1D4E89; }
@@ -1761,7 +1765,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261204-2330';
+var APP_VERSION = '20261205-1200';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2522,6 +2526,39 @@ if(listEl) listEl.innerHTML = '<p style="font-size:14px;color:var(--ignis-deep);
 function adminChip(label, active, attrs){
 return '<button type="button" class="cat-tab'+(active?' active':'')+'" '+attrs+' style="padding:7px 13px;font-size:13px;">'+label+'</button>';
 }
+// ---------- 📦 寄送分組：一起結單的兩區，分出「只有這區」跟「兩區都有」的客人 ----------
+var adminShipSplit = 'all';            // all / solo / both
+var adminShipSplitArea = '';
+function adminShipSplitInfo(area){
+if(String(area).indexOf('zone:') !== 0) return null;
+var zid = area.slice(5), mates = zoneGroupMates(zid);
+if(!mates.length) return null;
+var mateIds = mates.map(function(z){ return z.id; });
+var isMate = function(o){ return o && o.is_live_limited && mateIds.indexOf(o.live_zone_id || 'z_default') !== -1 && o.status !== '缺貨已幫您取消'; };
+var map = {};
+adminGroupsCache.forEach(function(g){
+var n = 0, merged = false;
+(g.openOrders || []).forEach(function(o){ if(isMate(o)) n += Number(o.quantity || 1); });
+(g.settlements || []).forEach(function(st){
+if(st.shipped_at || st.abandoned || st.status === '棄單') return;
+var items = st.items || [];
+var k = 0; items.forEach(function(o){ if(isMate(o)) k += Number(o.quantity || 1); });
+if(!k && !items.length && st.zone_split && mateIds.some(function(m){ return Number(st.zone_split[m]) > 0; })) merged = true;
+n += k;
+});
+map[adminGroupKey(g)] = { both: n > 0 || merged, n: n };
+});
+return { mates: mates, map: map };
+}
+function adminShipTagHTML(info){
+if(!info) return '';
+var mateName = '另一區';
+if(ADMIN_SHIP_SPLIT && ADMIN_SHIP_SPLIT.mates.length === 1){ var z = ADMIN_SHIP_SPLIT.mates[0]; mateName = z.note || z.name || '另一區'; }
+return info.both
+? '<span class="adm-sum is-ship-both">🟣 兩區都有・也喊了「'+escHtml(mateName)+'」'+(info.n ? ' '+info.n+' 件' : '')+'</span>'
+: '<span class="adm-sum is-ship-solo">🟢 只有這區</span>';
+}
+var ADMIN_SHIP_SPLIT = null;
 function renderAdminOrders(){
 var listEl = document.getElementById('adminTabContent');
 if(!listEl) return;
@@ -2536,10 +2573,24 @@ var sortGroups = function(list){ return list.map(function(g, i){ var cc = adminG
 if(adminOrderArea !== 'all' && adminOrderArea !== 'regular' && !zoneById(adminOrderArea.slice(5)) && !adminGroupsCache.some(function(g){ return projectGroup(g, adminOrderArea); })) adminOrderArea = 'all';
 var groupsAll = sortGroups(adminGroupsCache);
 var groups = adminOrdersView === 'purchase' ? groupsAll : sortGroups(adminGroupsCache.map(function(g){ return projectGroup(g, adminOrderArea); }).filter(Boolean));
+if(adminShipSplitArea !== adminOrderArea){ adminShipSplit = 'all'; adminShipSplitArea = adminOrderArea; }
+ADMIN_SHIP_SPLIT = adminOrdersView === 'customers' ? adminShipSplitInfo(adminOrderArea) : null;
+var shipSplitHTML = '';
+if(ADMIN_SHIP_SPLIT){
+var ssm = ADMIN_SHIP_SPLIT.map, nSolo = 0, nBoth = 0;
+groups.forEach(function(g){ var i = ssm[adminGroupKey(g)]; if(i && i.both) nBoth++; else nSolo++; });
+var mateLabel = ADMIN_SHIP_SPLIT.mates.map(function(z){ return z.note || z.name || '另一區'; }).join('、');
+shipSplitHTML = '<div class="adm-ship-split"><span class="adm-area-chips-l">📦 寄送分組（跟「'+escHtml(mateLabel)+'」一起結單）</span>'
++ adminChip('全部 '+groups.length, adminShipSplit === 'all', 'data-shipsplit="all"')
++ adminChip('🟢 只有這區 '+nSolo+' 人', adminShipSplit === 'solo', 'data-shipsplit="solo"')
++ adminChip('🟣 兩區都有 '+nBoth+' 人', adminShipSplit === 'both', 'data-shipsplit="both"')
++ '</div>';
+if(adminShipSplit !== 'all') groups = groups.filter(function(g){ var i = ssm[adminGroupKey(g)]; var b = !!(i && i.both); return adminShipSplit === 'both' ? b : !b; });
+} else adminShipSplit = 'all';
 var activeGroups = groups.filter(groupIsActive), doneGroups = groups.filter(function(g){ return !groupIsActive(g); });
 var body = '';
 if(adminOrdersView !== 'purchase' && adminGroupsCache.length && groups.length === 0){
-body = adminAreaChipsHTML() + '<p style="font-size:14px;color:var(--muted);">「'+escHtml(adminAreaLabel(adminOrderArea))+'」目前沒有訂單。</p>';
+body = adminAreaChipsHTML() + shipSplitHTML + '<p style="font-size:14px;color:var(--muted);">'+(adminShipSplit !== 'all' ? '這個分組目前沒有客人。' : '「'+escHtml(adminAreaLabel(adminOrderArea))+'」目前沒有訂單。')+'</p>';
 } else if(groups.length === 0){
 body = '<p style="font-size:14px;color:var(--muted);">目前沒有進行中的訂單。</p>';
 } else if(adminOrdersView === 'purchase'){
@@ -2556,7 +2607,7 @@ var chipDefs = [
 ['toship', '📦 待出貨', tot.toship, '張'],
 ['deposit', '💰 需訂金未付', tot.deposit, '筆']
 ];
-body = adminAreaChipsHTML() + adminRefundBoxHTML(groups)
+body = adminAreaChipsHTML() + shipSplitHTML + adminRefundBoxHTML(groups)
 + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;">'
 + adminChip('全部', adminOrderFilter==='all', 'data-ofilter="all"')
 + chipDefs.filter(function(d){ return d[2] > 0 || adminOrderFilter === d[0]; }).map(function(d){ return adminChip(d[1]+' '+d[2]+' '+d[3], adminOrderFilter===d[0], 'data-ofilter="'+d[0]+'"'); }).join('')
@@ -2575,6 +2626,10 @@ listEl.innerHTML = viewToggle + body;
 var areaBtns = listEl.querySelectorAll('[data-oarea]');
 for(var ab=0; ab<areaBtns.length; ab++){
 areaBtns[ab].addEventListener('click', function(){ adminOrderArea = this.getAttribute('data-oarea'); try{ localStorage.setItem('admOrderArea', adminOrderArea); }catch(e){} renderAdminOrders(); window.scrollTo(0, 0); });
+}
+var ssBtns = listEl.querySelectorAll('[data-shipsplit]');
+for(var sk=0; sk<ssBtns.length; sk++){
+ssBtns[sk].addEventListener('click', function(){ adminShipSplit = this.getAttribute('data-shipsplit'); renderAdminOrders(); });
 }
 var amBtn = document.getElementById('admAreaMore');
 if(amBtn) amBtn.addEventListener('click', function(){ adminAreaMoreOpen = !adminAreaMoreOpen; renderAdminOrders(); });
@@ -4811,6 +4866,7 @@ var color = colorForCustomer(g.lineUid || g.nickname || '');
 var cnt = adminGroupCounts(g);
 var key = adminGroupKey(g);
 var sum = [];
+if(ADMIN_SHIP_SPLIT) sum.push(adminShipTagHTML(ADMIN_SHIP_SPLIT.map[adminGroupKey(g)] || { both:false, n:0 }));
 if(isSelfGroup(g)){
 sum.push('<span class="adm-sum is-self">🧪自己人</span>');
 var scAll = selfCostSum((g.openOrders || []).concat.apply(g.openOrders || [], (g.settlements || []).filter(function(st){ return st.status !== '已付款'; }).map(function(st){ return st.items || []; })));
