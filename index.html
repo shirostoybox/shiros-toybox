@@ -1765,7 +1765,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261205-2310';
+var APP_VERSION = '20261205-2320';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -6207,7 +6207,7 @@ if(done) showToast('已產生首頁小圖 '+done+' 張');
 finally{ THUMB_BUSY = false; }
 }
 async function loadAdminProducts(mode){
-if(mode) adminProductsMode = mode;
+if(mode){ if(mode !== adminProductsMode) adminProdQuery = ''; adminProductsMode = mode; }
 var listEl = document.getElementById('adminTabContent');
 try{
 var results = await Promise.all([
@@ -6235,13 +6235,63 @@ return;
 renderAdminProducts();
 setTimeout(function(){ ensureThumbs(adminProductsCache, false); }, 1500);
 }
+// ---------- 🔍 後台搜尋商品：商品分頁、限時連線各專區、隱藏中的都一起找 ----------
+var adminProdQuery = '';
+function admProdNorm(t){ return String(t || '').normalize('NFKC').toLowerCase().replace(/[\s・·、，,。.／\/|｜()（）【】「」『』\[\]#＃\-－_~～!！?？:：'"]/g, ''); }
+function admProdAreaText(p){
+if(!isLiveStock(p.stock_status)) return '🛍 商品分頁';
+var z = zoneById(p.live_zone_id);
+return '⚡ 限時連線・' + (z ? (z.note || z.name || '專區') : '未分配');
+}
+function admProdSearchList(q){
+var terms = String(q || '').trim().split(/\s+/).map(admProdNorm).filter(Boolean);
+if(!terms.length) return [];
+return (adminProductsCache || []).filter(function(p){
+var hay = admProdNorm([p.name, p.sub, p.buy_store, p.options, p.options2, p.option_label, p.cat_label || catLabelFor(p.cat), p.id, p.admin_note, p.note].join(' '));
+return terms.every(function(t){ return hay.indexOf(t) !== -1; });
+}).sort(compareProductsByName);
+}
+function admProdSearchBoxHTML(){
+return '<form id="admProdSearchForm" style="display:flex;gap:6px;margin:0 0 12px;">'
++ '<input type="search" id="admProdSearch" class="gate-input" enterkeyhint="search" value="'+escAttr(adminProdQuery)+'" placeholder="🔍 搜尋商品：名稱、角色、店名…（空白分開可多個字）" style="flex:1;margin:0;">'
++ '<button type="submit" class="btn btn--primary" style="white-space:nowrap;padding:0 16px;">搜尋</button>'
++ (adminProdQuery ? '<button type="button" id="admProdSearchClear" class="btn" style="white-space:nowrap;padding:0 12px;border:1.5px solid var(--line);background:#fff;">✕</button>' : '')
++ '</form>';
+}
+function bindAdmProdSearch(listEl){
+var f = document.getElementById('admProdSearchForm');
+if(f) f.addEventListener('submit', function(e){
+e.preventDefault();
+var inp = document.getElementById('admProdSearch');
+adminProdQuery = String(inp && inp.value || '').trim();
+if(inp) inp.blur();
+renderAdminProducts(); window.scrollTo(0, 0);
+});
+var c = document.getElementById('admProdSearchClear');
+if(c) c.addEventListener('click', function(){ adminProdQuery = ''; renderAdminProducts(); });
+}
 function renderAdminProducts(){
 var isLiveMode = adminProductsMode === 'live';
 var listEl = document.getElementById('adminTabContent');
 var allProducts = adminProductsCache;
 if(!listEl) return;
+if(adminProdQuery){
+var found = admProdSearchList(adminProdQuery), MAXR = 80;
+var sh = admProdSearchBoxHTML()
++ '<p style="font-size:13px;font-weight:700;color:var(--muted);margin:0 0 10px;">「'+escHtml(adminProdQuery)+'」找到 '+found.length+' 件'+(found.length > MAXR ? '，先顯示前 '+MAXR+' 件，可以多打幾個字縮小範圍' : '')+'（商品分頁＋限時連線、含隱藏中）</p>';
+if(!found.length) sh += '<p style="font-size:14px;color:var(--muted);">沒有符合的商品，換個字試試看（例如只打「米奇」或日文名）。</p>';
+sh += found.slice(0, MAXR).map(function(p){
+return '<p style="margin:12px 0 4px;font-size:11.5px;font-weight:800;color:#6B7280;">'+escHtml(admProdAreaText(p))+'・'+escHtml(p.cat_label || catLabelFor(p.cat) || '未分類')+'</p>'
++ adminProductRowHTML(p, colorForCategory(p.cat));
+}).join('');
+listEl.innerHTML = sh;
+bindAdmProdSearch(listEl);
+bindAdminProductActions(listEl);
+bindAdminZoneSelects(listEl);
+return;
+}
 var products = allProducts.filter(function(p){ return isLiveMode ? isLiveStock(p.stock_status) : !isLiveStock(p.stock_status); });
-var html = '';
+var html = adminNeverOrderedOnly ? '' : admProdSearchBoxHTML();
 if(adminNeverOrderedOnly){
 var nv = allProducts.filter(prodNeverOrdered);
 var invKept = allProducts.filter(function(p){ return !prodOrderCnt(p.id) && prodInvCnt(p.id) > 0; }).length;
@@ -6262,6 +6312,7 @@ html += adminZonesManageHTML();
 if(LIVE_ZONES.length === 0){
 html += '<p style="font-size:13px;color:var(--muted);line-height:1.6;margin:14px 0 0;">先建立一個專區，才能在裡面新增限時連線商品。</p>';
 listEl.innerHTML = html;
+bindAdmProdSearch(listEl);
 bindAdminZoneActions(listEl);
 return;
 }
@@ -6287,6 +6338,7 @@ html += '<p style="font-size:14px;color:var(--muted);margin-top:16px;">'+(isLive
 html += adminNeverBarHTML(-1) + adminBulkHideHTML(products) + '<div style="margin-top:16px;">' + adminProductsGroupedHTML(products) + '</div>';
 }
 listEl.innerHTML = html;
+bindAdmProdSearch(listEl);
 bindAdminProductActions(listEl);
 bindAdminQuickForm(listEl);
 bindAdminCatToggles(listEl);
