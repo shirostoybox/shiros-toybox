@@ -1765,7 +1765,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261205-1200';
+var APP_VERSION = '20261205-2310';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -8109,10 +8109,12 @@ return '<div class="admin-cat-group" style="margin-bottom:10px;">'
 + '<span class="admin-cat-chevron" style="font-size:14px;color:var(--muted);transition:transform .2s ease;transform:rotate('+(isOpen?'90':'0')+'deg);">▶</span>'
 + '</button>'
 + '<div class="admin-cat-body" data-cat-key="'+escAttr(g.key)+'" style="display:'+(isOpen?'block':'none')+';margin-top:10px;">'
-+ ((g.key !== '__none__' && g.key !== DONTMISS_CAT) ? '<div style="display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin:0 0 8px;">'+(isAddonCat(g.key)
++ '<div style="display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin:0 0 8px;">'
++ '<button type="button" class="admin-cat-export" data-cat-key="'+escAttr(g.key)+'" data-label="'+escAttr(g.label)+'" style="border:1.5px solid #86EFAC;background:#F0FDF4;color:#166534;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800;font-family:var(--font-body);">⬇️ 下載商品清單</button>'
++ ((g.key !== '__none__' && g.key !== DONTMISS_CAT) ? (isAddonCat(g.key)
 ? '<button type="button" class="admin-cat-addon" data-cat-key="'+escAttr(g.key)+'" data-label="'+escAttr(g.label)+'" data-on="0" style="border:1.5px solid #7DD3FC;background:#E0F2FE;color:#075985;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800;font-family:var(--font-body);">🛒 加購區（點我取消）</button>'
 : '<button type="button" class="admin-cat-addon" data-cat-key="'+escAttr(g.key)+'" data-label="'+escAttr(g.label)+'" data-on="1" style="border:1px solid var(--line);background:#fff;color:var(--text-dark);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;font-family:var(--font-body);">🛒 設成加購區</button>')
-+ '<button type="button" class="admin-cat-rename" data-cat-key="'+escAttr(g.key)+'" data-label="'+escAttr(g.label)+'" style="border:1px solid var(--line);background:#fff;color:var(--text-dark);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;font-family:var(--font-body);">✏️ 改分類名稱</button></div>' : '')
++ '<button type="button" class="admin-cat-rename" data-cat-key="'+escAttr(g.key)+'" data-label="'+escAttr(g.label)+'" style="border:1px solid var(--line);background:#fff;color:var(--text-dark);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;font-family:var(--font-body);">✏️ 改分類名稱</button>' : '') + '</div>'
 + ((isAddonCat(g.key) && addonExtra.length) ? '<div style="margin:0 0 10px;padding:10px 12px;border-radius:14px;background:#F0F9FF;border:1.5px dashed #7DD3FC;">'
 + '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#075985;">🛒 也在加購區的商品（'+addonExtra.length+' 件）</p>'
 + addonExtra.map(function(x){ return '<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px dashed #BAE6FD;">'
@@ -8244,6 +8246,104 @@ siteSettings.addon_cats = JSON.stringify((r && r.list) || []);
 showToast(on ? '已設成加購區' : '已取消加購區');
 renderAdminProducts();
 }catch(err){ alert('設定失敗：'+err.message); b.disabled = false; }
+});
+// ---------- ⬇️ 下載商品清單：一個分類的商品整理成表格（Excel／Numbers／Google 試算表都能開），給別人檢查還有沒有在賣 ----------
+function catExportRows(catKey){
+var list = (adminProductsCache || []).filter(function(p){ return (p.cat || '__none__') === catKey; }).slice().sort(compareProductsByName);
+var stockName = function(v){ var t = ''; ADMIN_STOCK_OPTIONS.forEach(function(o){ if(o[0] === v) t = o[1]; }); return t || v || ''; };
+var zoneName = function(p){ if(p.stock_status !== 'live_limited') return ''; var z = zoneById(p.live_zone_id); return z ? (z.note || z.name || '') : ''; };
+return list.map(function(p, i){
+var c = p.cost || {}, oj = {};
+try{ oj = c.optionJpy ? (typeof c.optionJpy === 'string' ? JSON.parse(c.optionJpy) : c.optionJpy) : {}; }catch(e){ oj = {}; }
+var opts = parseOptionList(p.options), opts2 = parseOptionList(p.options2);
+var locked = Array.isArray(p.locked_options) ? p.locked_options.map(String) : [];
+var jpyTxt = Number(c.jpyPrice) > 0 ? String(c.jpyPrice) : '';
+var ojKeys = Object.keys(oj || {}).filter(function(k){ return Number(oj[k]) > 0 && Number(oj[k]) !== Number(c.jpyPrice); });
+if(ojKeys.length) jpyTxt += (jpyTxt ? '（' : '') + ojKeys.map(function(k){ return k + ' ' + oj[k]; }).join('、') + (jpyTxt ? '）' : '');
+var img = ''; try{ img = productImageUrl(p.id); }catch(e){}
+var link = ''; try{ link = window.location.origin + '/p/' + encodeURIComponent(p.id); }catch(e){}
+return {
+'編號': i + 1,
+'商品名稱': p.name || '',
+'說明': String(p.sub || '').replace(/\s*\n\s*/g, ' '),
+'客人看得到嗎': p.is_hidden ? '隱藏中' : '公開中',
+'類型': stockName(p.stock_status) + (zoneName(p) ? '・' + zoneName(p) : ''),
+'台幣售價': Number(p.price) > 0 ? p.price : '',
+'日幣價格': jpyTxt,
+'款式／角色': (p.option_label ? p.option_label + '：' : '') + opts.join('、') + (opts2.length ? '｜' + (p.option2_label || '規格2') + '：' + opts2.join('、') : ''),
+'已標賣完的款式': locked.join('、'),
+'在哪裡買': p.buy_store || '',
+'圖片連結': img,
+'商品頁連結': link
+};
+});
+}
+function catExportCSV(rows){
+if(!rows.length) return '';
+var cols = Object.keys(rows[0]);
+var q = function(v){ v = String(v == null ? '' : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+return '﻿' + [cols.map(q).join(',')].concat(rows.map(function(r){ return cols.map(function(k){ return q(r[k]); }).join(','); })).join('\r\n');
+}
+function catExportText(label, rows){
+var head = '【四郎玩具箱・' + label + '】共 ' + rows.length + ' 件（' + new Date().toLocaleDateString('zh-TW') + ' 匯出）\n'
++ '請幫我檢查：哪些現在還有在賣、哪些已經停售／完售、還有哪些官方有出但這裡沒上架。\n';
+return head + rows.map(function(r){
+return '\n' + r['編號'] + '. ' + r['商品名稱']
++ (r['款式／角色'] ? '\n   款式：' + r['款式／角色'] : '')
++ (r['已標賣完的款式'] ? '\n   已標賣完：' + r['已標賣完的款式'] : '')
++ (r['日幣價格'] ? '\n   日幣：' + r['日幣價格'] : '')
++ (r['在哪裡買'] ? '\n   在哪裡買：' + r['在哪裡買'] : '')
++ '\n   狀態：' + r['客人看得到嗎'] + '・' + r['類型']
++ (r['說明'] ? '\n   說明：' + r['說明'] : '');
+}).join('\n');
+}
+function openCatExport(catKey, label){
+var rows = catExportRows(catKey);
+if(!rows.length){ showToast('這個分類沒有商品'); return; }
+var d = new Date(), pad = function(n){ return (n < 10 ? '0' : '') + n; };
+var fname = '四郎玩具箱_' + String(label).replace(/[\\\/:*?"<>|\s]/g, '') + '_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.csv';
+var csv = catExportCSV(rows), txt = catExportText(label, rows);
+var ov = document.createElement('div'); ov.className = 'cm-ov';
+ov.innerHTML = '<div class="cm-box"><p class="cm-title">⬇️ 下載「' + escHtml(label) + '」商品清單</p>'
++ '<p style="font-size:13px;line-height:1.6;color:var(--muted);margin:0 0 12px;">共 ' + rows.length + ' 件（含隱藏中的）。表格有：名稱、款式、日幣、台幣、在哪裡買、公開/隱藏、圖片連結。</p>'
++ '<button type="button" class="btn btn--primary btn--full" data-x="share" style="margin-bottom:8px;">📤 傳送／存成檔案（表格）</button>'
++ '<button type="button" class="btn btn--full" data-x="dl" style="margin-bottom:8px;border:1.5px solid var(--line);background:#fff;">💾 直接下載表格</button>'
++ '<button type="button" class="btn btn--full" data-x="copy" style="margin-bottom:8px;border:1.5px solid var(--line);background:#fff;">📋 複製成文字（直接貼給 Emma）</button>'
++ '<p style="font-size:11.5px;line-height:1.55;color:var(--muted);margin:4px 0 10px;">在 LINE 裡按不動的話：右上角「⋯」→ 用 Safari 開啟，再按一次。</p>'
++ '<button type="button" class="btn btn--full" data-x="close" style="background:transparent;color:var(--muted);">關閉</button></div>';
+document.body.appendChild(ov);
+var close = function(){ ov.remove(); };
+var download = function(){
+var blob = new Blob([csv], { type:'text/csv;charset=utf-8' });
+var url = URL.createObjectURL(blob), a = document.createElement('a');
+a.href = url; a.download = fname; document.body.appendChild(a); a.click();
+setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 4000);
+showToast('已下載 ' + fname);
+};
+ov.addEventListener('click', async function(e){
+if(e.target === ov){ close(); return; }
+var b = e.target.closest ? e.target.closest('[data-x]') : null; if(!b) return;
+var x = b.getAttribute('data-x');
+if(x === 'close'){ close(); return; }
+if(x === 'dl'){ download(); return; }
+if(x === 'copy'){
+try{ await navigator.clipboard.writeText(txt); showToast('已複製 ' + rows.length + ' 件商品，貼給 Emma 就好 ♡'); }
+catch(err){ window.prompt('長按全選複製：', txt); }
+return;
+}
+if(x === 'share'){
+try{
+var file = new File([csv], fname, { type:'text/csv' });
+if(navigator.canShare && navigator.canShare({ files:[file] })){ await navigator.share({ files:[file], title:fname }); return; }
+}catch(err){ if(err && err.name === 'AbortError') return; }
+download();
+}
+});
+}
+document.addEventListener('click', function(e){
+var b = e.target && e.target.closest ? e.target.closest('.admin-cat-export') : null;
+if(!b) return;
+openCatExport(b.getAttribute('data-cat-key'), b.getAttribute('data-label') || '商品');
 });
 // 改分類名稱：同一個分類底下所有商品一起改（現貨、預購、限時連線都會跟著變）
 document.addEventListener('click', async function(e){
