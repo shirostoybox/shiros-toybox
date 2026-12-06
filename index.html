@@ -737,6 +737,10 @@ p.inv-cost.is-todo{ font-size:12px; color:var(--muted); background:var(--bg); bo
 .imp-row img, .imp-noimg{ width:56px; height:56px; flex-shrink:0; border-radius:10px; object-fit:cover; background:#fff; display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--muted); }
 .imp-row b{ display:block; font-size:13.5px; color:var(--text-dark); }
 .imp-row small{ display:block; font-size:11.5px; color:var(--muted); line-height:1.55; }
+.imp-sel{ flex-shrink:0; width:24px; height:24px; margin:16px 0 0; accent-color:#2563EB; }
+.imp-row.is-off{ opacity:.45; }
+.imp-selbar{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:0 0 8px; }
+.imp-selbar button{ border:1.5px solid #A7D8F0; background:#fff; color:#0E5A7A; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:800; font-family:var(--font-body); }
 .imp-st{ display:block; margin-top:3px; font-size:12px; font-weight:700; }
 .adm-store-row{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 10px; padding:10px; border-radius:14px; background:#FFF7E6; border:1.5px dashed #F5C66B; }
 .adm-p-store{ display:flex; align-items:center; gap:8px; margin:2px 0 8px; font-size:12px; font-weight:700; color:var(--muted); }
@@ -1765,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261205-2320';
+var APP_VERSION = '20261206-1710';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -4145,7 +4149,7 @@ if(selfRow && selfC != null) total = selfC;
 var calcGKey = String(o.line_uid || o.nickname || '');
 var statusClass = o.status === '已確認' ? 'order-status order-status--confirmed' : 'order-status';
 var confirmBtn = o.status === '待確認'
-? '<button class="btn btn--primary btn--full admin-confirm-btn" data-order-id="'+o.id+'" style="margin-top:8px;">'+(o.deposit_required && !(Number(o.deposit_amount||0) > 0) ? '輸入訂金後確認' : '確認')+'</button>'
+? '<button class="btn btn--primary btn--full admin-confirm-btn" data-order-id="'+o.id+'" style="margin-top:8px;">'+'確認'+'</button>'
 : '<button class="btn btn--full admin-unconfirm-btn" data-order-id="'+o.id+'" style="margin-top:8px;background:transparent;border:1px dashed var(--muted);color:var(--muted);font-size:13px;">按錯了，退回待確認</button>';
 var cancelBtn = (o.status === '待確認' && Number(o.quantity) > 1 ? '<button class="btn btn--full admin-partial-btn" data-order-id="'+o.id+'" data-qty="'+o.quantity+'" style="margin-top:8px;background:transparent;border:1.5px dashed var(--ignis);color:var(--ignis-deep);font-weight:700;">🔢 部分確認（喊 '+o.quantity+' 個，先買到幾個先確認）</button>' : '')
 + orderMoveZoneBtnHTML(o, 'btn btn--full', 'margin-top:8px;background:transparent;border:1.5px dashed #7C3AED;color:#6D28D9;')
@@ -5233,9 +5237,11 @@ if(depositInput && depositInput.value !== ''){ payload.depositAmount = depositIn
 var o = findAdminOrder(orderId);
 // 需要訂金的喊單：沒輸入訂金金額就不能確認
 if(o && o.deposit_required && !(Number(o.deposit_amount || 0) > 0) && !(Number(payload.depositAmount) > 0)){
-alert('這筆需要訂金，請先在訂金欄位輸入客人付的金額，再按確認。\n客人還沒付訂金的話，先不要確認。');
+if(!confirm('這筆需要訂金，客人還沒付。\n\n要先確認、訂金之後再補嗎？\n（之後收到錢，在訂金欄填金額，按「只記收款」就好）')){
 if(depositInput) depositInput.focus();
 return;
+}
+payload.depositLater = true;
 }
 var uc0 = (function(){ var r = o && INV_ALLOC && INV_ALLOC.order[o.id]; var u = r && r.units && r.units.filter(function(x){ return x.c && Number(x.c.j) > 0; })[0]; return u ? u.c : null; })();
 var c = await openCostModal({ isLive: o ? !!o.is_live_limited : undefined, invNote: invNoteText(o) + (uc0 ? '\n💴 這顆記庫存時填的實際買入成本：¥'+uc0.j+'（'+uc0.d+'）' : ''), productId: o ? o.product_id : '', name: o ? o.product_name : '', variant: o ? o.variant : '', qty: o ? o.quantity : 1, sell: o ? Number(o.price || 0) * Number(o.quantity || 1) : 0,
@@ -8600,11 +8606,13 @@ return out;
 function renderImportPreview(){
 var box = document.getElementById('impResult');
 if(!box || !adminImportItems) return;
-var bad = adminImportItems.filter(function(x){ return !x.photoOnly && x.warn.length && x.warn.some(function(w){ return w.indexOf('照片') === -1; }); }).length;
-box.innerHTML = '<p style="margin:0 0 8px;font-size:13px;font-weight:700;color:var(--text-dark);">共 '+adminImportItems.length+' 件'+(bad ? '・<span style="color:var(--ignis-deep);">'+bad+' 件要先修正</span>' : '')+'</p>'
+adminImportItems.forEach(function(x){ if(x.sel === undefined) x.sel = true; });
+box.innerHTML = '<p style="margin:0 0 8px;font-size:13px;font-weight:700;color:var(--text-dark);">共 '+adminImportItems.length+' 件・<span id="impSelCount"></span></p>'
++ '<div class="imp-selbar"><button type="button" data-impsel="all">☑️ 全選</button><button type="button" data-impsel="none">⬜ 全不選</button><span style="font-size:11.5px;color:var(--muted);">不想上的取消勾選就好</span></div>'
 + adminImportItems.map(function(x, i){
 var nPhotos = x.photoOnly ? x.adds.length : (x.cover ? 1 : 0) + x.options.filter(function(o){ return x.photos[o]; }).length + x.extra.length;
-return '<div class="imp-row" data-i="'+i+'">'
+return '<div class="imp-row'+(x.sel ? '' : ' is-off')+'" data-i="'+i+'">'
++ '<input type="checkbox" class="imp-sel" data-i="'+i+'"'+(x.sel ? ' checked' : '')+' aria-label="勾選上架">'
 + (x.photoOnly && x.product ? '<img src="'+escAttr(productImageUrl(x.product.id))+'" alt="" onerror="this.style.visibility=\'hidden\';">' : x.cover ? '<img src="'+escAttr(x.cover)+'" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility=\'hidden\';">' : '<span class="imp-noimg">無圖</span>')
 + '<div style="min-width:0;flex:1;"><b>'+escHtml(x.name || '（沒有名稱）')+'</b>'
 + (x.sub ? '<small>📄 '+escHtml(x.sub)+'</small>' : '')
@@ -8625,8 +8633,40 @@ return '<div class="imp-row" data-i="'+i+'">'
 + (x.adminNote ? '<small style="color:#3730A3;">🔒 後台備註：'+escHtml(x.adminNote.split('\n')[0]).slice(0, 80)+(x.adminNote.indexOf('\n') !== -1 ? '…' : '')+'</small>' : '')
 + '<span class="imp-st"></span></div></div>';
 }).join('')
-+ (bad ? '' : '<button type="button" class="btn btn--primary btn--full" id="impGo" style="margin-top:10px;">'+(adminImportItems.every(function(x){ return x.photoOnly; }) ? '🖼️ 開始補照片（'+adminImportItems.length+' 件）' : '📥 全部上架（'+adminImportItems.length+' 件）')+'</button>');
++ '<p id="impBadNote" style="display:none;margin:10px 0 0;font-size:12.5px;font-weight:700;color:var(--ignis-deep);"></p>'
++ '<button type="button" class="btn btn--primary btn--full" id="impGo" style="margin-top:10px;"></button>';
+updateImpSel();
 }
+function impItemBad(x){ return !x.photoOnly && x.warn.length && x.warn.some(function(w){ return w.indexOf('照片') === -1; }); }
+function updateImpSel(){
+if(!adminImportItems) return;
+var sel = adminImportItems.filter(function(x){ return x.sel; });
+var bad = sel.filter(impItemBad).length;
+var c = document.getElementById('impSelCount'); if(c) c.textContent = '已勾選 ' + sel.length + ' 件' + (bad ? '（' + bad + ' 件要先修正）' : '');
+var go = document.getElementById('impGo'), bn = document.getElementById('impBadNote');
+if(bn){ bn.style.display = bad ? 'block' : 'none'; bn.textContent = bad ? '⚠️ 勾選的商品裡有 ' + bad + ' 件要先修正，修好或取消勾選後才能上架' : ''; }
+if(go){
+go.style.display = (bad || !sel.length) ? 'none' : '';
+go.textContent = sel.length && sel.every(function(x){ return x.photoOnly; }) ? '🖼️ 開始補照片（' + sel.length + ' 件）' : '📥 上架勾選的 ' + sel.length + ' 件';
+}
+}
+document.addEventListener('change', function(e){
+var cb = e.target && e.target.classList && e.target.classList.contains('imp-sel') ? e.target : null;
+if(!cb || !adminImportItems) return;
+var x = adminImportItems[Number(cb.getAttribute('data-i'))]; if(!x) return;
+x.sel = cb.checked;
+var row = cb.closest('.imp-row'); if(row) row.classList.toggle('is-off', !cb.checked);
+updateImpSel();
+});
+document.addEventListener('click', function(e){
+var b = e.target && e.target.closest ? e.target.closest('[data-impsel]') : null;
+if(!b || !adminImportItems) return;
+var on = b.getAttribute('data-impsel') === 'all';
+adminImportItems.forEach(function(x){ x.sel = on; });
+var cbs = document.querySelectorAll('.imp-sel');
+for(var k=0;k<cbs.length;k++){ cbs[k].checked = on; var r = cbs[k].closest('.imp-row'); if(r) r.classList.toggle('is-off', !on); }
+updateImpSel();
+});
 // 匯入照片：網址就請系統去抓；清單裡直接夾帶的照片（data:image/…，例如從截圖裁下來的）就直接用
 // 匯入照片：抓圖＋壓縮＋上傳，失敗自動重試（官網圖片伺服器偶爾會擋太快的連續下載）
 var importPhotoErrors = [];
@@ -8704,14 +8744,20 @@ im.src = url;
 async function runImport(){
 var btn = document.getElementById('impGo');
 if(!btn || !adminImportItems) return;
-if(!window.confirm(adminImportItems.every(function(x){ return x.photoOnly; }) ? '確定要幫這 '+adminImportItems.length+' 件補角色照片嗎？' : '確定要上架這 '+adminImportItems.length+' 件嗎？')) return;
+var selItems = adminImportItems.filter(function(x){ return x.sel !== false; });
+if(!selItems.length){ alert('還沒有勾選要上架的商品'); return; }
+var selNames = selItems.slice(0, 20).map(function(x, k){ return (k + 1) + '. ' + String(x.name || '（沒有名稱）').slice(0, 26); }).join('\n') + (selItems.length > 20 ? '\n…還有 ' + (selItems.length - 20) + ' 件' : '');
+var skipN = adminImportItems.length - selItems.length;
+if(!window.confirm((selItems.every(function(x){ return x.photoOnly; }) ? '確定要幫這 '+selItems.length+' 件補角色照片嗎？' : '確定要上架這 '+selItems.length+' 件嗎？') + (skipN ? '（沒勾的 '+skipN+' 件不會上）' : '') + '\n\n' + selNames)) return;
 btn.disabled = true;
 var zoneEl = document.getElementById('impZone'), stockEl = document.getElementById('impStock');
 var hidden = !!(document.getElementById('impHidden') || {}).checked;
 var okCount = 0, failCount = 0, photoFail = 0;
+var selBoxes = document.querySelectorAll('.imp-sel, [data-impsel]'); for(var sb=0; sb<selBoxes.length; sb++) selBoxes[sb].disabled = true;
 for(var i=0;i<adminImportItems.length;i++){
 var x = adminImportItems[i];
 var st = document.querySelector('.imp-row[data-i="'+i+'"] .imp-st');
+if(x.sel === false){ if(st){ st.textContent = '— 沒勾選，略過'; st.style.color = 'var(--muted)'; } continue; }
 btn.textContent = '上架中… '+(i+1)+' / '+adminImportItems.length;
 if(x.photoOnly){
 if(x.product && x.tagPhoto){
@@ -13017,6 +13063,8 @@ statusText = o.status === '已確認' ? '已付清・已確認' : '已付清・�
 statusText = depositAmount > 0 ? '已付訂・待確認' : '待確認・未付訂';
 } else if(o.deposit_required && o.status === '已確認' && depositAmount > 0){
 statusText = '已付訂・已確認';
+} else if(o.deposit_required && o.status === '已確認'){
+statusText = '已確認・未付訂';
 }
 var depositHtml = '';
 if(depositAmount > 0 && o.status === '缺貨已幫您取消'){
@@ -13036,7 +13084,7 @@ depositHtml = (o.refunded_at && ci.remain === 0 && ci.used > 0)
 : '<p class="my-row-dep is-paid">💸您已付的 NT$'+ci.paid+' 會用 LINE 轉帳全額退還給您 ♡</p>');
 } else if(depositAmount > 0){
 depositHtml = '<p class="my-row-dep is-paid">'+(paidFull ? '💳已付清 NT$' : (o.deposit_required ? '💰已付訂金 NT$' : '💳已預付 NT$'))+depositAmount+'</p>';
-} else if(o.deposit_required && o.status === '待確認' && total){
+} else if(o.deposit_required && (o.status === '待確認' || o.status === '已確認') && total){
 depositHtml = '<p class="my-row-dep">💰需付訂金 NT$'+Math.round(total/2)+'（商品金額一半）<br><span style="font-weight:500;">會用 LINE 通知您付訂金，請留意 LINE 訊息 📢<br>若最後沒買到，訂金將全額退還 ♡</span></p>';
 }
 var thumb = o.product_id ? '<img class="my-row-img" src="'+productThumbUrl(o.product_id)+'" data-full="'+productImageUrl(o.product_id)+'" alt="" loading="lazy" decoding="async" onerror="if(thumbImgFail(this))return;this.style.visibility=\'hidden\';">' : '<span class="my-row-img"></span>';
