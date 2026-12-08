@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261206-1710';
+var APP_VERSION = '20261208-1700';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -8515,7 +8515,8 @@ out.base = Number(it.price) || 0;
 out.optionPrices = {};
 if(it.optionPrices && typeof it.optionPrices === 'object'){ Object.keys(it.optionPrices).forEach(function(k){ var v = Number(it.optionPrices[k]); if(v > 0 && out.options.indexOf(k) !== -1) out.optionPrices[k] = v; }); }
 // 每個規格的日幣（例如 5入 ¥900／10入 ¥1,750）：匯入時用今天匯率×上次倍數，自動算好每個規格的台幣
-out.optionSwap = !!it.optionSwap;
+// 有 2 個以上選項：預設打開「缺貨可改另一個規格」（匯入檔有寫 optionSwap:false 才關）
+out.optionSwap = (it.optionSwap === undefined || it.optionSwap === null) ? (out.options.length >= 2) : !!it.optionSwap;
 out.optionJpy = {};
 if(it.optionJpy && typeof it.optionJpy === 'object'){ Object.keys(it.optionJpy).forEach(function(k){ var v = Number(it.optionJpy[k]); if(v > 0 && out.options.indexOf(k) !== -1) out.optionJpy[k] = v; }); }
 out.fx = null;
@@ -8810,7 +8811,7 @@ fxRate: x.jpy && ADMIN_FX ? ADMIN_FX.rate : '', multiplier: x.jpy ? (importMult(
 }));
 } else {
 res = await callMemberApi('admin-create-product', Object.assign(common, {
-cat: 'gacha', catLabel: '扭蛋', isLuxury: false, isHidden: hidden, pickOff: true,
+cat: 'gacha', catLabel: '扭蛋', isLuxury: false, isHidden: hidden, pickOff: false, optionSwap: x.options.length >= 2,
 optionLabel: x.options.length ? '角色' : '', options: x.options.join(', '),
 optionLabel2: '', options2: '', optionPrices: x.options.length ? JSON.stringify(x.optionPrices) : ''
 }));
