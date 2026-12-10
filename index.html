@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261210-2340';
+var APP_VERSION = '20261211-0030';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -1968,13 +1968,41 @@ w.innerHTML = '<div style="background:#fff;width:100%;max-width:480px;border-rad
 document.body.appendChild(w);
 w.addEventListener('click', function(e){ if(e.target === w || e.target.id === 'privateAskClose') w.remove(); });
 }
+// ---------- ☁️ 照片來源（第 3 階段）----------
+// 後台「設定」可以切換照片從 Cloudflare 載入（不算 Supabase 流量）。Cloudflare 讀不到的那一張，會自動改從 Supabase 載入，不會破圖。
+// 設定存在 site_settings 的 img_cdn（網址）、img_cdn_on（'1' 開／其他 關）；手機也記一份，下次打開一開始就用對的來源。
+var SUPA_IMG_BASE = SUPABASE_URL + '/storage/v1/object/public/product-images/';
+var IMG_CDN_DEFAULT = 'https://shiro-img.odelia16209.workers.dev';
+var IMG_CDN = (function(){ try{ return localStorage.getItem('img_cdn') || ''; }catch(e){ return ''; } })();
+function pubImgBase(){ return IMG_CDN ? IMG_CDN + '/' : SUPA_IMG_BASE; }
+function setImgCdn(v){
+v = String(v || '').trim().replace(/\/+$/, '');
+if(!/^https:\/\/[^\s\/]+$/.test(v)) v = '';
+IMG_CDN = v;
+try{ if(v) localStorage.setItem('img_cdn', v); else localStorage.removeItem('img_cdn'); }catch(e){}
+}
+// 照片從 Cloudflare 讀不到時，同一張改從 Supabase 讀（每張只換一次）
+function cdnFallbackUrl(u){
+u = String(u || '');
+if(IMG_CDN && u.indexOf(IMG_CDN + '/') === 0) return SUPA_IMG_BASE + u.slice(IMG_CDN.length + 1);
+return '';
+}
+document.addEventListener('error', function(e){
+var t = e.target;
+if(!t || t.tagName !== 'IMG' || t.getAttribute('data-cdnfb')) return;
+var fb = cdnFallbackUrl(t.getAttribute('src') || '');
+if(!fb) return;
+t.setAttribute('data-cdnfb', '1');
+e.stopImmediatePropagation();
+t.src = fb;
+}, true);
 // 首頁、列表用的小圖（寬 480）：沒有小圖就自動改用原圖
 function productThumbUrl(productId){
 if(!productId || PRIVATE_IDS[productId]) return productImageUrl(productId);
-return SUPABASE_URL + '/storage/v1/object/public/product-images/thumb/' + productId + '-' + (IMAGE_VERSIONS[productId] || 0) + '.jpg';
+return pubImgBase() + 'thumb/' + productId + '-' + (IMAGE_VERSIONS[productId] || 0) + '.jpg';
 }
 function thumbImgFail(img){
-if(img.getAttribute('data-full') && !img.getAttribute('data-tried')){ img.setAttribute('data-tried', '1'); img.src = img.getAttribute('data-full'); return true; }
+if(img.getAttribute('data-full') && !img.getAttribute('data-tried')){ img.setAttribute('data-tried', '1'); img.removeAttribute('data-cdnfb'); img.src = img.getAttribute('data-full'); return true; }
 return false;
 }
 // 圖片的 onerror／onload 寫在 HTML 裡，會在全域找函式；程式包在 (function(){…})() 裡面，要掛到 window 才找得到
@@ -1994,7 +2022,7 @@ if(pu) return pu;
 return slot && slot > 1 ? 'data:,missing' : CUSTOM_COVER;
 }
 var v = IMAGE_VERSIONS[productId] || 0;
-return SUPABASE_URL + '/storage/v1/object/public/product-images/' + productId + (slot ? '-' + slot : '') + '.jpg' + (v ? '?v=' + v : '');
+return pubImgBase() + productId + (slot ? '-' + slot : '') + '.jpg' + (v ? '?v=' + v : '');
 }
 var LIVE_ZONES = [];
 var ZONE_COLORS = [['gold','金色'],['blue','藍色'],['purple','紫色'],['green','綠色'],['pink','粉紅色'],['red','紅色'],['orange','橘色'],['teal','水藍色']];
@@ -2069,6 +2097,7 @@ async function loadSiteSettings(){
 try{
 var data = await callMemberApi('get-site-settings');
 siteSettings = data.settings || {};
+setImgCdn(siteSettings.img_cdn_on === '1' ? (siteSettings.img_cdn || IMG_CDN_DEFAULT) : '');
 }catch(e){ siteSettings = {}; }
 applySiteSettings();
 }
@@ -2952,7 +2981,7 @@ var OPHOTO_V = {}, OPHOTO_PAGE_V = Date.now();
 var OP_MAP = {}, OP_LOCAL = {};
 function opParse(raw){ var d; try{ d = JSON.parse(raw || '{}') || {}; }catch(e){ d = {}; } return (d && typeof d === 'object') ? d : {}; }
 function opReloadMap(){ OP_MAP = opParse(siteSettings.order_photos); }
-function opPublic(path){ return SUPABASE_URL + '/storage/v1/object/public/product-images/' + path; }
+function opPublic(path){ return pubImgBase() + path; }
 function orderPhotoUrl(oid, old){
 if(OP_LOCAL[oid]) return OP_LOCAL[oid];
 if(OP_MAP[oid]) return opPublic('op-' + oid + '-' + OP_MAP[oid] + '-2.jpg');
@@ -7875,17 +7904,83 @@ for(var j=0;j<cbtns.length;j++){ cbtns[j].addEventListener('click', function(){ 
 // 只把 Supabase 的商品照片「複製」一份到 R2，不刪除、不改任何東西；客人看照片的地方目前完全不變。
 function r2SyncCardHTML(){
 return '<div id="r2SyncCard" style="margin:0 0 16px;padding:14px;border:1px solid var(--line);border-radius:14px;background:#F8FAFF;">'
-+ '<p style="margin:0 0 4px;font-size:15px;font-weight:800;">☁️ 照片備份到 Cloudflare</p>'
++ '<p style="margin:0 0 4px;font-size:15px;font-weight:800;">☁️ Cloudflare 照片</p>'
 + '<p style="margin:0 0 10px;font-size:12.5px;line-height:1.6;color:var(--muted);">把商品照片複製一份到 Cloudflare（只複製、不刪除）。新上傳的照片會自動兩邊都存；這個按鈕是用來補舊照片，或檢查有沒有漏掉。</p>'
 + '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
 + '<button type="button" class="btn btn--ghost" id="r2CheckBtn" style="padding:9px 14px;font-size:13px;color:var(--text-dark);border-color:var(--line);">🔍 檢查</button>'
 + '<button type="button" class="btn btn--primary" id="r2SyncBtn" style="padding:9px 14px;font-size:13px;">☁️ 開始複製</button>'
 + '</div>'
 + '<p id="r2SyncMsg" style="margin:10px 0 0;font-size:13px;line-height:1.6;white-space:pre-line;"></p>'
++ '<div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);">'
++ '<p style="margin:0 0 4px;font-size:14px;font-weight:800;">🖼️ 照片從 Cloudflare 載入</p>'
++ '<p style="margin:0 0 8px;font-size:12.5px;line-height:1.6;color:var(--muted);">打開後，客人和後台看照片都從 Cloudflare 載入，不算 Supabase 流量。Cloudflare 讀不到的那一張會自動改從 Supabase 載入。覺得怪怪的，關掉就立刻回到原本的樣子。</p>'
++ '<p style="margin:0 0 8px;font-size:14px;font-weight:800;">目前：' + (siteSettings.img_cdn_on === '1' ? '<span style="color:#166534;">✅ 開啟（從 Cloudflare 載入）</span>' : '<span style="color:var(--muted);">關閉（從 Supabase 載入）</span>') + '</p>'
++ '<input type="text" id="imgCdnUrl" class="gate-input" value="'+escAttr(siteSettings.img_cdn || IMG_CDN_DEFAULT)+'" autocomplete="off" autocapitalize="off" spellcheck="false" style="font-size:13px;margin-bottom:8px;">'
++ '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
++ '<button type="button" class="btn btn--ghost" id="imgCdnTest" style="padding:9px 14px;font-size:13px;color:var(--text-dark);border-color:var(--line);">🧪 測試</button>'
++ (siteSettings.img_cdn_on === '1'
+? '<button type="button" class="btn btn--ghost" id="imgCdnOff" style="padding:9px 14px;font-size:13px;color:#B91C1C;border-color:#FCA5A5;">關閉（改回 Supabase）</button>'
+: '<button type="button" class="btn btn--primary" id="imgCdnOn" style="padding:9px 14px;font-size:13px;">開啟</button>')
++ '</div>'
++ '<p id="imgCdnMsg" style="margin:10px 0 0;font-size:13px;line-height:1.6;white-space:pre-line;"></p>'
++ '</div>'
 + '</div>';
+}
+// 測試：拿幾張商品照片，看 Cloudflare 讀不讀得到
+function imgCdnProbe(base){
+var ids = [];
+(PRODUCTS || []).forEach(function(p){ if(p && p.id && !PRIVATE_IDS[p.id] && IMAGE_VERSIONS[p.id] && ids.length < 5) ids.push(p.id); });
+if(!ids.length && adminProductsCache) adminProductsCache.forEach(function(p){ if(p && p.id && !p.is_private && p.image_version && ids.length < 5) ids.push(p.id); });
+return Promise.all(ids.map(function(id){
+return new Promise(function(res){
+var im = new Image(), done = false;
+var t = setTimeout(function(){ if(!done){ done = true; res(false); } }, 10000);
+im.onload = function(){ if(!done){ done = true; clearTimeout(t); res(im.naturalWidth > 0); } };
+im.onerror = function(){ if(!done){ done = true; clearTimeout(t); res(false); } };
+im.src = base + '/' + id + '.jpg?t=' + Date.now();
+});
+})).then(function(r){ return { total: r.length, ok: r.filter(Boolean).length }; });
 }
 var R2_SYNC_BUSY = false;
 function bindR2Sync(root){
+var cdnMsg = root.querySelector('#imgCdnMsg'), cdnUrl = root.querySelector('#imgCdnUrl');
+function cdnSay(t, color){ if(cdnMsg){ cdnMsg.textContent = t; cdnMsg.style.color = color || 'inherit'; } }
+function cdnBase(){ var v = String(cdnUrl && cdnUrl.value || '').trim().replace(/\/+$/, ''); return /^https:\/\/[^\s\/]+$/.test(v) ? v : ''; }
+var tBtn = root.querySelector('#imgCdnTest');
+if(tBtn) tBtn.addEventListener('click', async function(){
+var base = cdnBase(); if(!base){ cdnSay('網址格式不對，要像 https://shiro-img.xxx.workers.dev', '#B91C1C'); return; }
+tBtn.disabled = true; cdnSay('測試中…');
+var r = await imgCdnProbe(base);
+tBtn.disabled = false;
+if(!r.total) cdnSay('找不到可以測試的商品照片', '#B45309');
+else if(r.ok === r.total) cdnSay('✅ 測試 ' + r.total + ' 張，全部讀得到，可以開啟', '#166534');
+else cdnSay('⚠️ 測試 ' + r.total + ' 張，只有 ' + r.ok + ' 張讀得到。先不要開啟，截圖給我', '#B91C1C');
+});
+var onBtn = root.querySelector('#imgCdnOn');
+if(onBtn) onBtn.addEventListener('click', async function(){
+var base = cdnBase(); if(!base){ cdnSay('網址格式不對', '#B91C1C'); return; }
+onBtn.disabled = true; cdnSay('先測試一下…');
+var r = await imgCdnProbe(base);
+if(!r.total || r.ok < r.total){ onBtn.disabled = false; cdnSay('⚠️ 測試沒有全部通過（' + r.ok + '／' + r.total + '），先不開啟。截圖給我', '#B91C1C'); return; }
+try{
+await callMemberApi('admin-update-site-setting', { key: 'img_cdn', value: base });
+await callMemberApi('admin-update-site-setting', { key: 'img_cdn_on', value: '1' });
+siteSettings.img_cdn = base; siteSettings.img_cdn_on = '1'; setImgCdn(base);
+showToast('已開啟：照片從 Cloudflare 載入');
+loadAdminSettings();
+}catch(e){ onBtn.disabled = false; cdnSay('開啟失敗：' + e.message, '#B91C1C'); }
+});
+var offBtn = root.querySelector('#imgCdnOff');
+if(offBtn) offBtn.addEventListener('click', async function(){
+if(!confirm('要關閉嗎？關閉後照片改回從 Supabase 載入（會算 Supabase 流量）。')) return;
+offBtn.disabled = true;
+try{
+await callMemberApi('admin-update-site-setting', { key: 'img_cdn_on', value: '0' });
+siteSettings.img_cdn_on = '0'; setImgCdn('');
+showToast('已關閉：照片改回從 Supabase 載入');
+loadAdminSettings();
+}catch(e){ offBtn.disabled = false; cdnSay('關閉失敗：' + e.message, '#B91C1C'); }
+});
 var chk = root.querySelector('#r2CheckBtn'), go = root.querySelector('#r2SyncBtn'), msg = root.querySelector('#r2SyncMsg');
 if(!chk || !go || !msg) return;
 function say(t, color){ msg.textContent = t; msg.style.color = color || 'inherit'; }
@@ -11925,7 +12020,7 @@ var REGULAR_STATUS_IMAGES = [
 ['vacation', '休假中', 'status-vacation']
 ];
 function statusImageUrl(storageId){
-return SUPABASE_URL + '/storage/v1/object/public/product-images/' + storageId + '.jpg?v=' + encodeURIComponent(siteSettings.status_img_v || '1');
+return pubImgBase() + storageId + '.jpg?v=' + encodeURIComponent(siteSettings.status_img_v || '1');
 }
 function regularStatusImageFile(){
 var key = siteSettings.regular_status_image;
@@ -12454,7 +12549,7 @@ function isAdminSelf(){ return !!adminRole; }
 // ---------- 🗳️ 角色人氣投票 ----------
 var voteData = null, voteBusy = false, voteAdminData = null;
 var VOTE_COLORS = ['#FF8FB1','#FFB86B','#8FD3FF','#B79BFF','#7ED9B6','#FF9E9E','#F7C948','#9AA9FF'];
-function voteImgUrl(c){ return c && c.img ? SUPABASE_URL + '/storage/v1/object/public/product-images/vote-' + c.id + '.jpg?v=' + c.img : ''; }
+function voteImgUrl(c){ return c && c.img ? pubImgBase() + 'vote-' + c.id + '.jpg?v=' + c.img : ''; }
 function voteAvatarHTML(c){
 var u = voteImgUrl(c);
 if(u) return '<img class="vav" src="'+escAttr(u)+'" alt="" loading="lazy">';
@@ -12878,7 +12973,7 @@ var slotUrl = productImageUrl(productId, slotNum);
 var probe = new Image();
 galleryPreloaded[slotUrl] = probe;
 probe.onload = function(){ results[i] = slotUrl; settle(); };
-probe.onerror = function(){ settle(); };
+probe.onerror = function(){ var fb = cdnFallbackUrl(probe.src); if(fb && !probe._fb){ probe._fb = true; probe.src = fb; return; } settle(); };
 probe.src = slotUrl;
 });
 function settle(){
@@ -13858,7 +13953,7 @@ if(url !== window.location.pathname + window.location.search){ history.replaceSt
 }
 // 分享專區連結：用 LINE 的 LIFF 網址，客人在 LINE 裡點開會直接登入並進到這個專區
 function zoneCoverUrl(zoneId, v){
-return SUPABASE_URL + '/storage/v1/object/public/product-images/zonecover-' + encodeURIComponent(zoneId) + '.jpg' + (v ? '?v=' + v : '');
+return pubImgBase() + 'zonecover-' + encodeURIComponent(zoneId) + '.jpg' + (v ? '?v=' + v : '');
 }
 function zoneShareUrl(zone, ver){
 // 自己網域的 /z/專區編號：LINE、Threads 會顯示專區預覽，點開後一樣進到 LINE 裡的專區
