@@ -1713,7 +1713,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <div class="vote-wrap">
 <div class="vote-hero">
 <p class="vote-hero-t">💗 你最愛哪個角色？</p>
-<p class="vote-hero-p">每人可以投 <b>3 個角色</b>，隨時可以收回改投。<br>排名高的角色，下次連線會優先幫大家找相關商品 ♡</p>
+<p class="vote-hero-p">喜歡幾個角色就投幾個 ♡ 隨時可以收回。<br>排名高的角色，下次連線會優先幫大家找相關商品 ♡</p>
 <div class="vote-left" id="voteLeft"></div>
 </div>
 <div id="voteList" class="vote-list"><p class="vote-empty">讀取中…</p></div>
@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261208-1700';
+var APP_VERSION = '20261210-2030';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -1979,6 +1979,13 @@ return false;
 }
 // 圖片的 onerror／onload 寫在 HTML 裡，會在全域找函式；程式包在 (function(){…})() 裡面，要掛到 window 才找得到
 window.thumbImgFail = thumbImgFail;
+// 後台的小方塊圖（訂單、對帳）：省流量改用小圖（約 35KB，原圖約 200KB）。
+// 只有知道照片版本、確定有小圖可用時才用；小圖讀不到會自動換回原圖（thumbImgFail），最差就跟原本一樣。
+function adminSmallImg(pid){
+var full = productImageUrl(pid);
+if(!pid || PRIVATE_IDS[pid] || !Object.prototype.hasOwnProperty.call(IMAGE_VERSIONS, pid)) return { src: full, full: full };
+return { src: productThumbUrl(pid), full: full };
+}
 function productImageUrl(productId, slot){
 if(PRIVATE_IDS[productId]){
 var acc = PRIVATE_ACCESS[productId];
@@ -3388,7 +3395,7 @@ var addBtns = opts.length
 var folded = !invNoFold && invFoldedOf(pid);
 return '<div class="inv-card'+(folded ? ' is-folded' : '')+'" data-pid="'+escAttr(pid)+'">'
 + (invNoFold ? '' : '<button type="button" class="inv-fold" data-pid="'+escAttr(pid)+'"><span class="f-close">收起 ▲</span><span class="f-open">展開 ▼</span></button>')
-+ '<div class="inv-head"><img class="inv-thumb" data-pid="'+escAttr(pid)+'" src="'+escAttr(productImageUrl(pid))+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
++ '<div class="inv-head">'+(function(){ var si = adminSmallImg(pid); return '<img class="inv-thumb" data-pid="'+escAttr(pid)+'" src="'+escAttr(si.src)+'" data-full="'+escAttr(si.full)+'" alt="" loading="lazy" onerror="if(thumbImgFail(this))return;this.style.visibility=\'hidden\'">'; })()
 + '<div class="inv-hd"><p class="inv-name">'+escHtml(invProdName(pid))+'</p>'
 + '<p class="inv-want">待確認 '+wWait+' 個在等庫存</p>'
 + '<div>'+invSummaryHTML(pid)+'</div></div></div>'
@@ -3661,7 +3668,7 @@ invQueue({ k:'pdel', pid:pid4 }); invRefreshViews();
 if(document.getElementById('invList')) renderAdminInventory();
 return;
 }
-if((b = t.closest('.inv-thumb'))){ var tp = b.getAttribute('data-pid'); try{ openProductGallery(tp, b.src); }catch(ge){ openLightbox(b.src); } return; }
+if((b = t.closest('.inv-thumb'))){ var tp = b.getAttribute('data-pid'); try{ openProductGallery(tp, b.getAttribute('data-full') || b.src); }catch(ge){ openLightbox(b.getAttribute('data-full') || b.src); } return; }
 if((b = t.closest('.inv-back-btn'))){ invBackfill(); return; }
 if((b = t.closest('.inv-chip'))){ var row = b.parentNode.getAttribute('data-row'); if(row === 'f') invFilter = b.getAttribute('data-k'); else invCatF = b.getAttribute('data-k'); renderAdminInventory(); return; }
 if((b = t.closest('.inv-vt button'))){ invView = b.getAttribute('data-v'); try{ localStorage.setItem('invView', invView); }catch(le){} var fa = document.getElementById('invFoldAll'); if(fa) fa.style.display = invView === 'list' ? 'flex' : 'none'; renderAdminInventory(); return; }
@@ -3905,7 +3912,7 @@ var pk = (P.productId || '') + '|' + P.name;
 var okQty = 0; P.variants.forEach(function(V){ V.orders.forEach(function(o){ if(o.status === '已確認') okQty += Number(o.quantity || 1); }); });
 var pc = ADM_P_COLORS[(pIdx++) % ADM_P_COLORS.length];
 return '<div class="adm-p-item'+(adminPurchaseFolded[pk] ? ' is-folded' : '')+'" data-pk="'+escAttr(pk)+'" style="--pc:'+pc+';">'
-+ '<div class="adm-p-top">'+(P.productId ? '<img class="adm-p-thumb" src="'+escAttr(productImageUrl(P.productId))+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : '')+'<p class="adm-p-name"><span class="adm-p-catpill">'+catPillHTML(P.catInfo, '')+'</span>'+escHtml(P.name)+'<span class="adm-p-latest">最新喊單 '+escHtml(formatDate(pLatestOf(P)))+'</span><span class="adm-p-foldsum">已確認 '+okQty+'／'+P.qty+' 件</span></p><span class="adm-p-qty">×'+P.qty+'</span></div>'
++ '<div class="adm-p-top">'+(P.productId ? (function(){ var si = adminSmallImg(P.productId); return '<img class="adm-p-thumb" src="'+escAttr(si.src)+'" data-full="'+escAttr(si.full)+'" alt="" loading="lazy" onerror="if(thumbImgFail(this))return;this.style.visibility=\'hidden\'">'; })() : '')+'<p class="adm-p-name"><span class="adm-p-catpill">'+catPillHTML(P.catInfo, '')+'</span>'+escHtml(P.name)+'<span class="adm-p-latest">最新喊單 '+escHtml(formatDate(pLatestOf(P)))+'</span><span class="adm-p-foldsum">已確認 '+okQty+'／'+P.qty+' 件</span></p><span class="adm-p-qty">×'+P.qty+'</span></div>'
 + '<button type="button" class="adm-p-fold" data-pk="'+escAttr(pk)+'"><span class="f-close">收起 ▲</span><span class="f-open">展開 ▼</span></button>'
 + '<div class="adm-p-body">'
 + (P.productId ? '<div class="inv-bar">'+invSummaryHTML(P.productId)+'<button type="button" class="inv-open" data-pid="'+escAttr(P.productId)+'">📦 記庫存</button></div>' : '')
@@ -3945,7 +3952,7 @@ if(!COST_PARTNERS && listEl.querySelector('.cost-by')){
 getCostInfo('').then(function(){ var els = document.querySelectorAll('.cost-by'); for(var ci=0;ci<els.length;ci++) els[ci].textContent = costPartnerName(els[ci].getAttribute('data-by')); }).catch(function(){});
 }
 var thumbs = listEl.querySelectorAll('.adm-p-thumb, .adm-p-vthumb');
-for(var ti=0;ti<thumbs.length;ti++){ thumbs[ti].addEventListener('click', function(){ openLightbox(this.src); }); }
+for(var ti=0;ti<thumbs.length;ti++){ thumbs[ti].addEventListener('click', function(){ openLightbox(this.getAttribute('data-full') || this.src); }); }
 var sBtns = listEl.querySelectorAll('[data-pstatus]');
 for(var i=0;i<sBtns.length;i++){ sBtns[i].addEventListener('click', function(){ adminPurchaseStatus = this.getAttribute('data-pstatus'); renderAdminOrders(); }); }
 var zBtns = listEl.querySelectorAll('[data-pzone]');
@@ -4185,7 +4192,7 @@ var depositInputHtml = '<div style="margin-top:8px;"><div style="font-size:12px;
 return '<div class="adm-row" data-ok="'+(o.status==='已確認'?'1':'0')+'" data-pending="'+(o.status==='待確認'?'1':'0')+'" data-deposit="'+(orderNeedsDeposit(o)?'1':'0')+'" style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px;">'
 + '<div class="order-top"><span class="order-no">#'+o.order_no+testBadge+liveBadge+luxuryBadge+depositBadge+'</span><span class="'+statusClass+'">'+o.status+'</span></div>'
 + '<div class="order-body"><p class="order-product">'+o.product_name+'<span class="sub">'+(o.variant||'')+' ×'+o.quantity+'</span></p>'
-+ '<div class="adm-o-right"><span class="order-price">'+((selfRow && selfC == null) ? '<span style="color:#B91C1C;font-size:12px;font-weight:800;">成本未記</span>' : total ? calcChipHTML(calcGKey, o.id+'-full', total, o.product_name+(o.variant ? '（'+o.variant+'）' : '')+(o.quantity > 1 ? ' ×'+o.quantity : ''), 'NT$'+total) : '—')+'</span>'+(o.product_id ? '<img class="adm-o-thumb" src="'+orderThumbUrl(o)+'" alt="" loading="lazy" onclick="openProductGallery(\''+o.product_id+'\', this.src)" onerror="this.remove();">' : '')+'</div></div>'
++ '<div class="adm-o-right"><span class="order-price">'+((selfRow && selfC == null) ? '<span style="color:#B91C1C;font-size:12px;font-weight:800;">成本未記</span>' : total ? calcChipHTML(calcGKey, o.id+'-full', total, o.product_name+(o.variant ? '（'+o.variant+'）' : '')+(o.quantity > 1 ? ' ×'+o.quantity : ''), 'NT$'+total) : '—')+'</span>'+(o.product_id ? (function(){ var ou = orderThumbUrl(o), si = adminSmallImg(o.product_id); var useSmall = ou === si.full; return '<img class="adm-o-thumb" src="'+escAttr(useSmall ? si.src : ou)+'" data-full="'+escAttr(ou)+'" alt="" loading="lazy" onclick="openProductGallery(\''+o.product_id+'\', this.getAttribute(\'data-full\') || this.src)" onerror="if(thumbImgFail(this))return;this.remove();">'; })() : '')+'</div></div>'
 + '<p class="order-time">喊單 '+formatDate(o.created_at)+'</p>'
 + selfCostLineHTML(o)
 + (o.admin_note ? '<p class="adm-rand-note">'+(/^後台幫您加/.test(o.admin_note) ? '➕ ' : '🔄 ')+escHtml(o.admin_note)+'</p>' : '')
@@ -6171,6 +6178,7 @@ var adminProductsCache = [];
 var adminProductOrderCounts = {};
 // 後台打開「商品」時，自動幫缺小圖的商品產生首頁小圖（背景慢慢做，不影響操作）
 var THUMB_BUSY = false;
+var THUMB_CLEANED = false;
 function makeThumbData(blob){
 return new Promise(function(resolve, reject){
 var img = new Image(), url = URL.createObjectURL(blob);
@@ -6210,7 +6218,11 @@ done++;
 await Promise.all([worker(), worker(), worker()]);
 if(done) showToast('已產生首頁小圖 '+done+' 張');
 }catch(e){ if(manual) alert('產生小圖失敗：' + e.message); }
-finally{ THUMB_BUSY = false; }
+finally{
+THUMB_BUSY = false;
+// 每次打開後台只做一次：清掉已刪商品／換過照片留下的舊小圖（省儲存空間，背景執行，失敗也不影響）
+if(!THUMB_CLEANED){ THUMB_CLEANED = true; callMemberApi('admin-thumb-cleanup').catch(function(){}); }
+}
 }
 async function loadAdminProducts(mode){
 if(mode){ if(mode !== adminProductsMode) adminProdQuery = ''; adminProductsMode = mode; }
@@ -8708,8 +8720,27 @@ ctx.drawImage(im, c[0] + pad + (cw - w)/2, c[1] + pad + (ch - h)/2, w, h);
 });
 return cv.toDataURL('image/jpeg', 0.9);
 }
+// 省流量：官網圖片先請公開的免費縮圖服務 wsrv.nl 抓好、縮到長邊 1600 再直接傳到手機，
+// 不經過我們的後端（後端轉送原圖會算 Supabase 流量，官網原圖一張常常 1～3MB）。
+// wsrv 抓不到（有些官網會擋）就照原本的方式由後端抓，結果跟以前一樣。
+async function leanImageData(url){
+if(!/^https?:\/\//i.test(url) || /^https?:\/\/wsrv\.nl\//i.test(url)) return '';
+var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 20000) : null;
+try{
+var w = 'https://wsrv.nl/?url=' + encodeURIComponent(url.replace(/^https?:\/\//, '')) + '&w=1600&h=1600&fit=inside&we&bg=white&output=jpg&q=90';
+var r = await fetch(w, ctrl ? { signal: ctrl.signal, credentials:'omit' } : { credentials:'omit' });
+if(!r.ok) return '';
+var b = await r.blob();
+if(!/^image\//.test(b.type || '') || b.size < 1500) return '';
+return await new Promise(function(res, rej){ var fr = new FileReader(); fr.onload = function(){ res(fr.result); }; fr.onerror = rej; fr.readAsDataURL(b); });
+}catch(e){ return ''; }
+finally{ if(timer) clearTimeout(timer); }
+}
 async function importImageData(url){
 if(/^data:image\//.test(String(url||''))) return url;
+var lean = await leanImageData(String(url||''));
+if(lean) return lean;
 try{
 var fr = await callMemberApi('admin-fetch-image', { url: url });
 return fr.dataUrl;
@@ -12377,10 +12408,15 @@ return '<button type="button" class="vote-btn'+(on ? ' on' : '')+'" data-vote="'
 function renderVotes(popId){
 var list = document.getElementById('voteList'), left = document.getElementById('voteLeft');
 if(!list || !voteData) return;
-var max = voteData.max || 3, mine = voteData.myVotes || [], remain = Math.max(0, max - mine.length);
+var max = (voteData.max === undefined || voteData.max === null) ? 3 : Number(voteData.max), mine = voteData.myVotes || [];
+var remain = max > 0 ? Math.max(0, max - mine.length) : Infinity;
 if(left){
+if(max > 0){
 var dots = ''; for(var i=0;i<max;i++) dots += '<i class="'+(i < mine.length ? 'on' : '')+'">♥</i>';
-left.innerHTML = dots + '<span>'+(remain ? '還可以投 '+remain+' 票' : '3 票都投完了！想改投先取消一個 ♡')+'</span>';
+left.innerHTML = dots + '<span>'+(remain ? '還可以投 '+remain+' 票' : max+' 票都投完了！想改投先取消一個 ♡')+'</span>';
+} else {
+left.innerHTML = '<i class="on">♥</i><span>'+(mine.length ? '你已經投了 '+mine.length+' 個角色，喜歡的都可以投 ♡' : '喜歡幾個角色就投幾個，不限票數 ♡')+'</span>';
+}
 }
 var cs = voteData.characters || [];
 if(!cs.length){ list.innerHTML = '<p class="vote-empty">角色名單準備中，敬請期待 ♡<br>也可以在下面先填你喜歡的角色</p>'; return; }
@@ -12420,8 +12456,9 @@ voteBusy = true; b.disabled = true;
 try{
 voteData = await callMemberApi('cast-vote', { characterId: id, on: on });
 renderVotes(on ? id : 0);
-var remain = Math.max(0, (voteData.max || 3) - (voteData.myVotes || []).length);
-showToast(on ? (remain ? '投票成功 💗 還可以投 '+remain+' 票' : '投票成功 💗 3 票都投完了') : '已收回，還可以投 '+remain+' 票');
+var vmax = (voteData.max === undefined || voteData.max === null) ? 3 : Number(voteData.max);
+var remain = vmax > 0 ? Math.max(0, vmax - (voteData.myVotes || []).length) : -1;
+showToast(remain < 0 ? (on ? '投票成功 💗' : '已收回這一票') : (on ? (remain ? '投票成功 💗 還可以投 '+remain+' 票' : '投票成功 💗 票都投完了') : '已收回，還可以投 '+remain+' 票'));
 if(isAdminSelf()) loadVoteAdmin();
 }catch(err){ alert(err.message); b.disabled = false; }
 voteBusy = false;
@@ -12537,7 +12574,7 @@ ctx.fillStyle = 'rgba(255,143,177,0.14)';
 for(var y=20; y<H; y+=44){ for(var x=(y/44)%2 ? 44 : 22; x<W; x+=44){ ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI*2); ctx.fill(); } }
 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
 ctx.font = '900 58px ' + font; ctx.fillStyle = '#C2416D'; ctx.fillText('💗 角色人氣投票', W/2, 74);
-ctx.font = '800 26px ' + font; ctx.fillStyle = '#A0627A'; ctx.fillText('每人 3 票・幫你最愛的角色衝第一名！', W/2, 128);
+ctx.font = '800 26px ' + font; ctx.fillStyle = '#A0627A'; ctx.fillText('不限票數・幫你最愛的角色衝第一名！', W/2, 128);
 var imgs = await Promise.all(top.map(function(c){ var u = voteImgUrl(c); return u ? loadCorsImage(u) : Promise.resolve(null); }));
 var order = top.length === 3 ? [1, 0, 2] : top.map(function(_, i){ return i; });
 var slots = top.length === 3 ? [W/2 - 330, W/2, W/2 + 330] : top.length === 2 ? [W/2 - 180, W/2 + 180] : [W/2];
@@ -12571,7 +12608,7 @@ sig += '|' + Date.now();
 }catch(e){ showToast('預覽圖產生失敗，先用原本的圖分享'); }
 }
 var url = window.location.origin + '/vote/' + shortHash(sig || 'v').slice(0, 5);
-openShareMenu('角色人氣投票', url, '💗 角色人氣投票｜四郎玩具箱\n每人可以投 3 個角色，來幫你最愛的角色衝第一名！');
+openShareMenu('角色人氣投票', url, '💗 角色人氣投票｜四郎玩具箱\n喜歡幾個角色就投幾個，來幫你最愛的角色衝第一名！');
 }
 // 排名長條圖：1080×1350（IG 直式），前 10 名，附角色圖片
 async function buildVoteChart(withCount){
@@ -12660,7 +12697,7 @@ if(au){ autoVoteImages(au); return; }
 var sn = t.closest('#voteAdminSnap');
 if(sn){ sn.disabled = true; sn.textContent = '產生中…'; try{ await snapVoteChart(false); loadVoteAdmin(); }catch(err){ alert('產生失敗：' + err.message); sn.disabled = false; sn.textContent = '📸 產生排名圖（留存）'; } return; }
 if(t.closest('#voteAdminReset')){
-var ans = window.prompt('確定要把所有人的票都歸零嗎？\n會先自動產生一張排名圖存起來，再清掉票。\n每個人都可以重新投 3 票。\n\n確定的話請輸入「歸零」');
+var ans = window.prompt('確定要把所有人的票都歸零嗎？\n會先自動產生一張排名圖存起來，再清掉票。\n每個人都可以重新投票。\n\n確定的話請輸入「歸零」');
 if(ans !== '歸零') return;
 try{
 var img = await snapVoteChart(true);
