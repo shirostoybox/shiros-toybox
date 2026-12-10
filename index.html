@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261210-2030';
+var APP_VERSION = '20261210-2300';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -7853,10 +7853,59 @@ if(adminStatsOpen){ var wbox = listEl.querySelector('.adm-stat-who[data-who="'+c
 var cbtns = listEl.querySelectorAll('.adm-stat-cat');
 for(var j=0;j<cbtns.length;j++){ cbtns[j].addEventListener('click', function(){ adminStatsCat = this.getAttribute('data-cat'); renderAdminStats(); }); }
 }
+// ---------- ☁️ 照片同步到 Cloudflare R2（雙保險第 2 階段）----------
+// 只把 Supabase 的商品照片「複製」一份到 R2，不刪除、不改任何東西；客人看照片的地方目前完全不變。
+function r2SyncCardHTML(){
+return '<div id="r2SyncCard" style="margin:0 0 16px;padding:14px;border:1px solid var(--line);border-radius:14px;background:#F8FAFF;">'
++ '<p style="margin:0 0 4px;font-size:15px;font-weight:800;">☁️ 照片備份到 Cloudflare</p>'
++ '<p style="margin:0 0 10px;font-size:12.5px;line-height:1.6;color:var(--muted);">把商品照片複製一份到 Cloudflare（只複製、不刪除）。新上傳的照片會自動兩邊都存；這個按鈕是用來補舊照片，或檢查有沒有漏掉。</p>'
++ '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
++ '<button type="button" class="btn btn--ghost" id="r2CheckBtn" style="padding:9px 14px;font-size:13px;color:var(--text-dark);border-color:var(--line);">🔍 檢查</button>'
++ '<button type="button" class="btn btn--primary" id="r2SyncBtn" style="padding:9px 14px;font-size:13px;">☁️ 開始複製</button>'
++ '</div>'
++ '<p id="r2SyncMsg" style="margin:10px 0 0;font-size:13px;line-height:1.6;white-space:pre-line;"></p>'
++ '</div>';
+}
+var R2_SYNC_BUSY = false;
+function bindR2Sync(root){
+var chk = root.querySelector('#r2CheckBtn'), go = root.querySelector('#r2SyncBtn'), msg = root.querySelector('#r2SyncMsg');
+if(!chk || !go || !msg) return;
+function say(t, color){ msg.textContent = t; msg.style.color = color || 'inherit'; }
+chk.addEventListener('click', async function(){
+if(R2_SYNC_BUSY) return;
+chk.disabled = true; say('檢查中…');
+try{
+var r = await callMemberApi('admin-r2-sync', { dryRun: true });
+say('Supabase 共 ' + r.total + ' 張照片\nCloudflare 已有 ' + r.inR2 + ' 張\n' + (r.missing ? '還差 ' + r.missing + ' 張，可以按「開始複製」' : '✅ 全部都有了'), r.missing ? '' : '#166534');
+}catch(e){ say('檢查失敗：' + e.message, '#B91C1C'); }
+finally{ chk.disabled = false; }
+});
+go.addEventListener('click', async function(){
+if(R2_SYNC_BUSY) return;
+if(!confirm('要開始把照片複製到 Cloudflare 嗎？\n\n只會複製，不會刪除或改動任何照片。\n照片多的話要幾分鐘，過程中請不要關掉這個頁面。')) return;
+R2_SYNC_BUSY = true; go.disabled = true; chk.disabled = true;
+var copied = 0, failedAll = [], rounds = 0, total = 0;
+try{
+while(rounds < 300){
+rounds++;
+var r = await callMemberApi('admin-r2-sync', { skip: failedAll });
+total = r.total;
+copied += r.copied || 0;
+(r.failed || []).forEach(function(f){ if(failedAll.indexOf(f) === -1) failedAll.push(f); });
+say('複製中…已完成 ' + copied + ' 張，剩 ' + r.remaining + ' 張' + (failedAll.length ? '（失敗 ' + failedAll.length + ' 張）' : ''));
+if(!r.remaining || (!r.copied && !(r.failed || []).length)) break;
+}
+say('完成 ✅ 這次複製了 ' + copied + ' 張' + (failedAll.length ? '\n⚠️ 有 ' + failedAll.length + ' 張沒複製成功，可以等一下再按一次「開始複製」重試' : '\n可以按「檢查」確認全部都有了'), failedAll.length ? '#B45309' : '#166534');
+}catch(e){
+say('中途停止：' + e.message + '\n已完成 ' + copied + ' 張，再按一次「開始複製」會從剩下的繼續', '#B91C1C');
+}finally{ R2_SYNC_BUSY = false; go.disabled = false; chk.disabled = false; }
+});
+}
 async function loadAdminSettings(){
 var listEl = document.getElementById('adminTabContent');
 if(!listEl) return;
-listEl.innerHTML = adminSiteSettingsHTML();
+listEl.innerHTML = (adminRole === 'owner' ? r2SyncCardHTML() : '') + adminSiteSettingsHTML();
+bindR2Sync(listEl);
 var saveTripBtn = document.getElementById('adminSaveNextTrip');
 if(saveTripBtn){ saveTripBtn.addEventListener('click', handleAdminSaveNextTrip); }
 var pauseBtn = document.getElementById('adminToggleRegularPaused');
