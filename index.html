@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261210-2300';
+var APP_VERSION = '20261210-2340';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2512,12 +2512,30 @@ var gc = g.cycle || {};
 Object.keys(gc).forEach(function(k){ if(gc[k] && !gc[k].paused && gc[k].hasPending && gc[k].dayNumber >= 4) c.overdue = true; });
 return c;
 }
+// 省流量（B-1）：訂單頁預設不抓「已經全部處理完、而且超過 30 天」的舊結單／缺貨取消單。
+// 還沒處理完的（沒付、沒寄、要退款）不管多舊都會顯示；按「顯示全部」就跟以前一樣抓全部。
+var ADMIN_ORDERS_KEEP_DAYS = 30;
+var ADMIN_ORDERS_ALL = false;
+var ADMIN_ORDERS_HIDDEN = 0;
+function adminOrdersHiddenHTML(){
+if(ADMIN_ORDERS_ALL) return '<div style="margin:0 0 12px;padding:9px 12px;border-radius:12px;background:#F1F5F9;font-size:12.5px;line-height:1.6;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>📂 目前顯示全部訂單（含 '+ADMIN_ORDERS_KEEP_DAYS+' 天前已完成的）</span><button type="button" data-ordersall="0" style="flex:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700;font-family:var(--font-body);">只看近期</button></div>';
+if(!ADMIN_ORDERS_HIDDEN) return '';
+return '<div style="margin:0 0 12px;padding:9px 12px;border-radius:12px;background:#F1F5F9;font-size:12.5px;line-height:1.6;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>已收起 '+ADMIN_ORDERS_HIDDEN+' 筆 '+ADMIN_ORDERS_KEEP_DAYS+' 天前已完成的舊單（省流量）</span><button type="button" data-ordersall="1" style="flex:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700;font-family:var(--font-body);">📂 顯示全部</button></div>';
+}
+document.addEventListener('click', function(e){
+var b = e.target && e.target.closest ? e.target.closest('[data-ordersall]') : null;
+if(!b) return;
+ADMIN_ORDERS_ALL = b.getAttribute('data-ordersall') === '1';
+b.disabled = true; b.textContent = '讀取中…';
+loadAdminGroups();
+});
 async function loadAdminGroups(){
 var listEl = document.getElementById('adminTabContent');
 var data;
 try{
-var lrs = await Promise.all([ callMemberApi('admin-list-order-groups'), callMemberApi('get-site-settings').catch(function(){ return null; }) ]);
+var lrs = await Promise.all([ callMemberApi('admin-list-order-groups', ADMIN_ORDERS_ALL ? {} : { recent: true, keepDays: ADMIN_ORDERS_KEEP_DAYS }), callMemberApi('get-site-settings').catch(function(){ return null; }) ]);
 data = lrs[0];
+ADMIN_ORDERS_HIDDEN = data.recent ? ((data.hiddenSettlements || 0) + (data.hiddenCancelled || 0)) : 0;
 if(lrs[1] && lrs[1].settings){ siteSettings.inventory = lrs[1].settings.inventory; siteSettings.order_photos = lrs[1].settings.order_photos; }
 invReload(); opReloadMap();
 if(data.zones) LIVE_ZONES = data.zones;
@@ -2633,7 +2651,7 @@ body = adminAreaChipsHTML() + shipSplitHTML + adminRefundBoxHTML(groups)
 + (doneGroups.length ? '<details class="adm-done" id="admDone"'+(adminOrderQuery.trim() ? ' open' : '')+'><summary>✅ '+(adminOrderArea === 'all' ? '' : '這區')+'都處理完的客人（'+doneGroups.length+' 位）<span class="zc-arrow">▸</span></summary>'
 + '<div class="adm-done-list">'+doneGroups.map(adminGroupHTML).join('')+'</div></details>' : '');
 }
-listEl.innerHTML = viewToggle + body;
+listEl.innerHTML = viewToggle + adminOrdersHiddenHTML() + body;
 var areaBtns = listEl.querySelectorAll('[data-oarea]');
 for(var ab=0; ab<areaBtns.length; ab++){
 areaBtns[ab].addEventListener('click', function(){ adminOrderArea = this.getAttribute('data-oarea'); try{ localStorage.setItem('admOrderArea', adminOrderArea); }catch(e){} renderAdminOrders(); window.scrollTo(0, 0); });
