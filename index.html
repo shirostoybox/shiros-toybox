@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261211-0030';
+var APP_VERSION = '20261211-1520';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -5923,26 +5923,37 @@ var settlementId = btn.getAttribute('data-settlement-id');
 var card = document.querySelector('[data-settlement-card="'+settlementId+'"]');
 if(!card) return;
 var oldText = btn.textContent;
+var delBtn = card.querySelector('.admin-delete-settlement-btn');
 btn.disabled = true; btn.textContent = '產生圖片中...';
 try{
 await loadHtml2Canvas();
-var delBtn = card.querySelector('.admin-delete-settlement-btn');
 btn.style.display = 'none';
 if(delBtn) delBtn.style.display = 'none';
-var canvas = await window.html2canvas(card, { backgroundColor:'#ffffff', scale:2 });
+// iPhone 的圖片有大小上限（約 1600 萬像素），結單很長時自動縮小倍率，避免產生空白圖或卡住
+var rect = card.getBoundingClientRect();
+var area = Math.max(1, rect.width * rect.height);
+var scale = Math.max(1, Math.min(2, Math.sqrt(15000000 / area)));
+// 照片在 Cloudflare／Supabase（不同網址），要開 useCORS 才畫得進去；最多等 25 秒，不會一直卡住
+var canvas = await Promise.race([
+window.html2canvas(card, { backgroundColor:'#ffffff', scale:scale, useCORS:true, imageTimeout:8000, logging:false }),
+new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('等太久了，請再按一次')); }, 25000); })
+]);
 btn.style.display = '';
 if(delBtn) delBtn.style.display = '';
 var orderNoText = card.querySelector('.order-no');
 var fileLabel = orderNoText ? orderNoText.textContent.replace(/\s+/g,'') : settlementId;
 // iPhone（LINE 裡）用連結下載會存到「檔案」或根本沒反應，看不到在相簿 → 改成跳出圖片，按鈕叫出分享選單選「儲存影像」
-var blob = await new Promise(function(res){ canvas.toBlob(function(b){ res(b); }, 'image/png'); });
+var blob = await new Promise(function(res){ try{ canvas.toBlob(function(b){ res(b); }, 'image/png'); }catch(te){ res(null); } });
+if(!blob) throw new Error('圖片太大或有照片讀不到，請再試一次');
 showShotSaveOverlay(blob, fileLabel + '.png');
 }catch(e){
+alert('截圖產生失敗：' + e.message);
+}finally{
+// 不管成功失敗，按鈕一定放回來
 btn.style.display = '';
 if(delBtn) delBtn.style.display = '';
-alert('截圖產生失敗：' + e.message);
-}
 btn.disabled = false; btn.textContent = oldText;
+}
 }
 // 庫存分頁只管一般商品（現貨／預購連線／缺貨），限時連線分頁只管限時連線／連線已結束的商品。
 var adminProductsMode = 'regular';
