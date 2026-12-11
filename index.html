@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261212-0140';
+var APP_VERSION = '20261212-0145';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -6412,7 +6412,17 @@ return;
 }
 if(isLiveMode){
 if(adminLiveZoneFilter !== '__none__' && !zoneById(adminLiveZoneFilter)){
-adminLiveZoneFilter = LIVE_ZONES.length ? LIVE_ZONES[0].id : '__none__';
+// 預設選「開啟中」的專區（最新開的優先）；都沒有開啟中的才選第一個
+var openZs = LIVE_ZONES.filter(function(z){ return z.is_open; });
+adminLiveZoneFilter = openZs.length ? openZs[openZs.length - 1].id : (LIVE_ZONES.length ? LIVE_ZONES[0].id : '__none__');
+}
+// 選到的是已關閉、而且商品還沒載入的專區 → 載入那個專區
+var selZ = zoneById(adminLiveZoneFilter);
+if(selZ && !selZ.is_open && !ADMIN_PROD_FULL && !ADMIN_PROD_LOADED_ZONES[selZ.id]){
+ADMIN_PROD_LOADED_ZONES[selZ.id] = 1;
+listEl.innerHTML = '<p style="font-size:14px;color:var(--muted);">讀取中…</p>';
+loadAdminProducts();
+return;
 }
 var unassigned = products.filter(function(p){ return !p.live_zone_id || !zoneById(p.live_zone_id); });
 html += adminZonesManageHTML();
