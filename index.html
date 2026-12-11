@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261211-1520';
+var APP_VERSION = '20261211-2130';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -4785,7 +4785,7 @@ var selfS = settleIsSelf(s);
 var itemLines = (s.items||[]).map(function(o){
 var right = 'NT$'+(o.price*o.quantity);
 if(selfS){ var c = selfCostOf(o); right = (c == null ? '<b style="color:#B91C1C;">成本未記</b>' : '<b>NT$'+fmtNum(c)+'</b>') + '<br><small style="color:var(--muted);text-decoration:line-through;font-weight:500;">售 NT$'+(o.price*o.quantity)+'</small>'; }
-return '<div class="settle-item-row"><span>'+o.product_name+(o.variant?'（'+o.variant+'）':'')+' ×'+o.quantity+openedTagHTML(o)+orderPhotoHTML(o, false)+selfCostLineHTML(o)+'</span><span style="text-align:right;">'+right+'</span></div>';
+return '<div class="settle-item-row"><span>'+o.product_name+(o.variant?'（'+o.variant+'）':'')+' ×'+o.quantity+settleItemPicsHTML(o)+orderPhotoHTML(o, false)+selfCostLineHTML(o)+'</span><span style="text-align:right;">'+right+'</span></div>';
 }).join('');
 var sm = selfS ? selfSettleMath(s) : null;
 var selfCostBox = selfS
@@ -13320,6 +13320,47 @@ var A = d.a[o.id];
 if((!A || !d.p[A.p]) && d.o[o.id] && invIsRandom(o.variant)) return d.o[o.id].filter(function(x){ return x && x !== '不指定'; });
 if(!A || !d.p[A.p] || !(A.r || invIsRandom(o.variant))) return [];
 return (A.u || []).map(function(id){ var u = (d.p[A.p].u || []).filter(function(x){ return x.i === id; })[0]; return u ? (u.l || '') : null; }).filter(function(x){ return x && x !== '不指定'; });
+}
+// 後台結單卡片：每件商品顯示「實際給客人的是哪一款」的照片＋名稱（隨機開出、指定、沒貨改隨機都看得到）
+function orderUnitLabels(o){
+if(!o || o.status === '缺貨已幫您取消') return [];
+var d = (typeof INV !== 'undefined' && INV && INV.p && Object.keys(INV.p).length) ? INV : invParse(siteSettings.inventory);
+var A = d.a[o.id];
+if(A && d.p[A.p]){
+var ls = (A.u || []).map(function(id){ var u = (d.p[A.p].u || []).filter(function(x){ return x.i === id; })[0]; return u ? (u.l || '') : ''; }).filter(function(x){ return x && x !== '不指定'; });
+if(ls.length) return ls;
+}
+if(d.o && d.o[o.id]){ var ol = d.o[o.id].filter(function(x){ return x && x !== '不指定'; }); if(ol.length) return ol; }
+return [];
+}
+function optionPhotoUrlFor(pid, label){
+if(!pid || !label) return '';
+var map = null;
+for(var i=0;i<PRODUCTS.length;i++){ if(PRODUCTS[i].id === pid){ map = PRODUCTS[i].optionPhotos; break; } }
+if(!map){ for(var j=0;j<adminProductsCache.length;j++){ if(adminProductsCache[j].id === pid){ map = parseOptionPhotos(adminProductsCache[j].option_photos); break; } } }
+var slot = map ? map[label] : 0;
+return slot ? productImageUrl(pid, slot > 1 ? slot : null) : '';
+}
+function settleItemPicsHTML(o){
+if(!o || !o.product_id) return openedTagHTML(o);
+var labels = orderUnitLabels(o);
+var groups = [];
+labels.forEach(function(l){ var g = groups.filter(function(x){ return x.l === l; })[0]; if(g) g.n++; else groups.push({ l:l, n:1 }); });
+var pics;
+if(groups.length) pics = groups.map(function(g){ return { l:g.l, n:g.n, u: optionPhotoUrlFor(o.product_id, g.l) || orderThumbUrl(o) }; });
+else pics = [{ l:'', n:0, u: orderThumbUrl(o) }];
+var random = invIsRandom(o.variant);
+var head = groups.length
+? '<span style="display:block;margin-top:6px;font-size:12.5px;font-weight:800;color:#7C3AED;">'+(random ? '🎲 開出：' : '📦 給客人：')+escHtml(groups.map(function(g){ return g.l + (g.n > 1 ? ' ×'+g.n : ''); }).join('、'))+'</span>'
+: '';
+return head + '<span style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">'
++ pics.map(function(p){
+return '<span style="display:inline-flex;flex-direction:column;align-items:center;width:64px;">'
++ '<img src="'+escAttr(p.u)+'" alt="" loading="lazy" style="width:64px;height:64px;object-fit:cover;border-radius:10px;background:#fff;border:1px solid var(--line);cursor:pointer;" onclick="openProductGallery(\''+escAttr(o.product_id)+'\', this.src)" onerror="this.style.visibility=\'hidden\'">'
++ (p.l ? '<span style="font-size:11px;font-weight:800;line-height:1.3;text-align:center;margin-top:3px;word-break:break-all;">'+escHtml(p.l)+(p.n > 1 ? ' ×'+p.n : '')+'</span>' : '')
++ '</span>';
+}).join('')
++ '</span>';
 }
 function openedTagHTML(o){ var l = openedLabels(o); return l.length ? '<br><span style="font-size:12px;font-weight:800;color:#7C3AED;">🎲 開出：'+escHtml(l.join('、'))+'</span>' : ''; }
 // 隨機（不指定）的喊單：老闆記好庫存後，客人這邊會看到抽到哪一款
