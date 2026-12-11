@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261212-0120';
+var APP_VERSION = '20261212-0140';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -6164,6 +6164,13 @@ var filters = container.querySelectorAll('.admin-zone-filter');
 for(var f=0;f<filters.length;f++){
 filters[f].addEventListener('click', function(){
 adminLiveZoneFilter = this.getAttribute('data-zone-id');
+var zz = zoneById(adminLiveZoneFilter);
+if(!ADMIN_PROD_FULL && zz && !zz.is_open && !ADMIN_PROD_LOADED_ZONES[zz.id]){
+ADMIN_PROD_LOADED_ZONES[zz.id] = 1;
+this.textContent = '讀取中…';
+loadAdminProducts();
+return;
+}
 renderAdminProducts();
 });
 }
@@ -6300,12 +6307,16 @@ THUMB_BUSY = false;
 if(!THUMB_CLEANED){ THUMB_CLEANED = true; callMemberApi('admin-thumb-cleanup').catch(function(){}); }
 }
 }
+// 省流量：後台商品／限時連線頁預設不載入「已關閉專區」的商品；點進那個已關閉專區、或用搜尋時才載入
+var ADMIN_PROD_FULL = false;
+var ADMIN_PROD_LOADED_ZONES = {};
 async function loadAdminProducts(mode){
 if(mode){ if(mode !== adminProductsMode) adminProdQuery = ''; adminProductsMode = mode; }
 var listEl = document.getElementById('adminTabContent');
 try{
+var keepZones = Object.keys(ADMIN_PROD_LOADED_ZONES); if(adminLiveZoneFilter && adminLiveZoneFilter !== '__none__' && keepZones.indexOf(adminLiveZoneFilter) === -1) keepZones.push(adminLiveZoneFilter);
 var results = await Promise.all([
-callMemberApi('admin-list-products'),
+callMemberApi('admin-list-products', ADMIN_PROD_FULL ? {} : { skipClosedZones: true, keepZones: keepZones }),
 loadLiveZones(),
 callMemberApi('get-site-settings').catch(function(){ return null; })
 ]);
@@ -6359,6 +6370,8 @@ e.preventDefault();
 var inp = document.getElementById('admProdSearch');
 adminProdQuery = String(inp && inp.value || '').trim();
 if(inp) inp.blur();
+// 搜尋要找全部（含已關閉專區），第一次搜尋時才把全部商品載入
+if(adminProdQuery && !ADMIN_PROD_FULL){ ADMIN_PROD_FULL = true; loadAdminProducts().then(function(){ window.scrollTo(0, 0); }); return; }
 renderAdminProducts(); window.scrollTo(0, 0);
 });
 var c = document.getElementById('admProdSearchClear');
