@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261211-2130';
+var APP_VERSION = '20261212-0120';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2073,7 +2073,21 @@ var c = z && z.color;
 return 'zone-' + (ZONE_COLOR_KEYS.indexOf(c) !== -1 ? c : 'gold');
 }
 async function loadProducts(){
-var res = await supabaseClient.from('products').select('*').order('featured', { ascending:false });
+// 省流量＋安全：客人只下載「沒隱藏」的商品，而且只拿畫面用得到的欄位
+// （不會下載客訂商品的真實名稱、指定客人等內部資料）。萬一欄位名稱對不上，自動退回舊的讀法，不會讀不到商品。
+var PRODUCT_COLS = 'id,name,sub,cat,cat_label,also_cats,price,price_was,show_price_drop,stock_status,qty,spin,featured,live_zone_id,is_luxury,image_version,options,option_label,options2,option2_label,option_prices,option_photos,option_swap,pick_off,locked_options,is_addon,is_custom,is_hidden,is_private,listed_at,created_at,no_reward,buy_store,photo_slots';
+// 已關閉的限時連線專區，商品客人不用再下載（後台管理員照舊全部載入）。專區先讀，才知道哪些關了。
+await loadLiveZones();
+var closedZoneIds = isAdminHint() ? [] : LIVE_ZONES.filter(function(z){ return z && z.id && !z.is_open; }).map(function(z){ return String(z.id); });
+PRODUCTS_SKIP_CLOSED = closedZoneIds.length > 0;
+function prodQuery(cols){
+var q = supabaseClient.from('products').select(cols).not('is_hidden', 'is', true);
+if(closedZoneIds.length) q = q.or('live_zone_id.is.null,live_zone_id.not.in.(' + closedZoneIds.map(function(id){ return '"' + id.replace(/"/g, '') + '"'; }).join(',') + ')');
+return q.order('featured', { ascending:false });
+}
+var res = await prodQuery(PRODUCT_COLS);
+if(res && res.error){ console.warn('商品精簡讀取失敗，改用完整讀取：', res.error.message); res = await prodQuery('*'); }
+if(res && res.error){ PRODUCTS_SKIP_CLOSED = false; res = await supabaseClient.from('products').select('*').order('featured', { ascending:false }); }
 if(res && res.data) rememberPhotoSlots(res.data);
 if(res.error){ showError('商品讀取失敗：' + res.error.message); return; }
 // 隱藏中的商品客人看不到（只在後台顯示）
@@ -2090,9 +2104,11 @@ var a = PRIVATE_ACCESS[p.id];
 if(a){ p.privateAccess = true; p.name = a.name || p.name; p.sub = a.sub || ''; }
 else { PHOTO_SLOTS[p.id] = []; p.optionPhotos = {}; }
 });
-await loadLiveZones();
 registerCategories(PRODUCTS);
 }
+// 管理員：手機記一個「我是管理員」的提示，下次打開就直接全部載入；第一次確認是管理員時，如果剛剛有省略關閉專區的商品，就重讀一次
+var PRODUCTS_SKIP_CLOSED = false;
+function isAdminHint(){ if(adminRole) return true; try{ return localStorage.getItem('admin_hint') === '1'; }catch(e){ return false; } }
 async function loadSiteSettings(){
 try{
 var data = await callMemberApi('get-site-settings');
@@ -2416,6 +2432,8 @@ return;
 if(data && data.isAdmin){
 adminRole = data.role || 'owner';
 adminProfitAccess = !!data.profitAccess;
+try{ localStorage.setItem('admin_hint', '1'); }catch(e){}
+if(PRODUCTS_SKIP_CLOSED) await loadProducts();
 showView('admin');
 await renderAdminShell();
 } else {
@@ -3784,7 +3802,7 @@ if(!silent) el.innerHTML = '<p style="font-size:14px;color:var(--muted);">讀取
 try{
 var rs = await Promise.all([ callMemberApi('admin-list-order-groups'), callMemberApi('get-site-settings').catch(function(){ return null; }), callMemberApi('admin-list-products').catch(function(){ return null; }) ]);
 adminGroupsCache = rs[0].groups || [];
-if(rs[2] && rs[2].products) adminProductsCache = rs[2].products;
+if(rs[2] && rs[2].products) adminProductsCache = rs[2].products; rememberPhotoSlots(adminProductsCache);
 if(rs[1] && rs[1].settings){ siteSettings.inventory = rs[1].settings.inventory; siteSettings.order_photos = rs[1].settings.order_photos; }
 invReload(); opReloadMap();
 try{ invMarkAdminAdded(); }catch(ie){}
@@ -6292,7 +6310,7 @@ loadLiveZones(),
 callMemberApi('get-site-settings').catch(function(){ return null; })
 ]);
 if(results[2] && results[2].settings){ siteSettings.inventory = results[2].settings.inventory; invReload(); }
-adminProductsCache = results[0].products || [];
+adminProductsCache = results[0].products || []; rememberPhotoSlots(adminProductsCache);
 adminProductOrderCounts = results[0].orderCounts || {};
 adminShareSold = results[0].shareSold || {};
 adminShareBefore = results[0].shareBefore || {};
@@ -14598,6 +14616,8 @@ var data = await callMemberApi('admin-check');
 if(data && data.isAdmin){
 adminRole = data.role || 'owner';
 adminProfitAccess = !!data.profitAccess;
+try{ localStorage.setItem('admin_hint', '1'); }catch(e){}
+if(PRODUCTS_SKIP_CLOSED){ loadProducts().then(function(){ try{ renderCategoryNav(); renderHome(); renderShop(); renderLive(); }catch(e){} }); }
 row.style.display = 'flex';
 var tb = document.getElementById('topbarAdminBtn');
 if(tb) tb.style.display = 'inline-flex';
