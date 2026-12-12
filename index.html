@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261213-0100';
+var APP_VERSION = '20261213-0150';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2072,6 +2072,7 @@ function zoneColorClass(z){
 var c = z && z.color;
 return 'zone-' + (ZONE_COLOR_KEYS.indexOf(c) !== -1 ? c : 'gold');
 }
+var LAST_PRODUCTS_LOAD = 0;   // 上次真的抓商品清單的時間（切回網站時判斷要不要重抓）
 async function loadProducts(){
 // 省流量＋安全：客人只下載「沒隱藏」的商品，而且只拿畫面用得到的欄位
 // （不會下載客訂商品的真實名稱、指定客人等內部資料）。萬一欄位名稱對不上，自動退回舊的讀法，不會讀不到商品。
@@ -2090,6 +2091,7 @@ if(res && res.error){ console.warn('商品精簡讀取失敗，改用完整讀�
 if(res && res.error){ PRODUCTS_SKIP_CLOSED = false; res = await supabaseClient.from('products').select('*').order('featured', { ascending:false }); }
 if(res && res.data) rememberPhotoSlots(res.data);
 if(res.error){ showError('商品讀取失敗：' + res.error.message); return; }
+LAST_PRODUCTS_LOAD = Date.now();
 // 隱藏中的商品客人看不到（只在後台顯示）
 PRODUCTS = res.data.filter(function(p){ return !p.is_hidden; }).map(function(p){
 return { id:p.id, name:p.name, sub:p.sub, cat:p.cat, catLabel:p.cat_label, alsoCats:parseAlsoCats(p.also_cats, p.cat), price:p.price, priceWas:Number(p.price_was) || 0, priceDrop:!!p.show_price_drop, stock:p.stock_status, qty:p.qty, spin:p.spin, featured:p.featured, liveZoneId:p.live_zone_id || null, isLuxury:!!p.is_luxury, imageVersion:p.image_version || 0, options:parseOptionList(p.options), optionLabel:p.option_label || '', options2:parseOptionList(p.options2), optionLabel2:p.option2_label || '', optionPrices:parseOptionPrices(p.option_prices, parseOptionList(p.options)), optionPhotos:parseOptionPhotos(p.option_photos), optionSwap:!!p.option_swap, pickOff:!!(p.pick_off && p.cat === 'gacha'), lockedOptions:Array.isArray(p.locked_options) ? p.locked_options.map(String) : [], createdAt:p.listed_at || p.created_at || '', buyStore:p.buy_store || '', noReward:!!p.no_reward, isAddon:!!p.is_addon, isPrivate:!!p.is_private, isCustom:!!(p.is_custom || p.is_private), publicName:p.name, privateAccess:false };
@@ -14925,10 +14927,16 @@ var match = text.match(/APP_VERSION\s*=\s*'([^']+)'/);
 if(match && match[1] !== APP_VERSION){ window.location.reload(); }
 }catch(e){}
 }
+// 省流量：從別的 App 切回網站時，距離上次抓商品不到 2 分鐘就不重抓（拍照、回 LINE 訊息來回切不會一直下載）
+// 超過 2 分鐘才重抓；按儲存、確認、重新打開網站都照樣會立刻抓最新的，不受這個限制
+var SHOP_RESUME_GAP = 120000;
 document.addEventListener('visibilitychange', function(){
 if(document.visibilityState === 'visible'){
 checkForUpdate();
+if(!LAST_PRODUCTS_LOAD || Date.now() - LAST_PRODUCTS_LOAD >= SHOP_RESUME_GAP){
+LAST_PRODUCTS_LOAD = Date.now();
 refreshShop();
+}
 }
 });
 setInterval(checkForUpdate, 180000);
