@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261212-1230';
+var APP_VERSION = '20261213-0100';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -6312,7 +6312,11 @@ async function worker(){
 while(idx < todo.length){
 var p = todo[idx++];
 try{
-var blob = await fetchImageBlob(SUPABASE_URL + '/storage/v1/object/public/product-images/' + p.id + '.jpg?v=' + (p.image_version || 0));
+var tpath = p.id + '.jpg?v=' + (p.image_version || 0);
+var blob = null;
+// 先從 Cloudflare 讀原圖（不算 Supabase 流量）；讀不到才改回 Supabase
+if(IMG_CDN){ try{ blob = await fetchImageBlob(IMG_CDN + '/' + tpath); }catch(e1){ blob = null; } }
+if(!blob) blob = await fetchImageBlob(SUPA_IMG_BASE + tpath);
 var data = await makeThumbData(blob);
 await callMemberApi('admin-upload-thumb', { productId: p.id, version: p.image_version || 0, imageData: data });
 done++;
@@ -12784,7 +12788,7 @@ box.innerHTML = '<div class="vote-admin"><h3>🔧 投票管理（只有後台看
 + '<button type="button" class="btn btn--full" id="voteAdminSnap" style="margin-top:12px;background:linear-gradient(135deg,#FF8FB1,#B79BFF);color:#fff;border:none;">📸 產生排名圖（留存）</button>'
 + '<button type="button" class="btn btn--full" id="voteAdminReset" style="margin-top:8px;background:#fff;border:1.5px solid #DC2626;color:#DC2626;">🔄 全部票數歸零，重新投票</button>'
 + '<p style="margin:6px 0 0;font-size:11.5px;color:var(--muted);">按歸零時會先自動產生一張排名圖存起來，再清掉票；角色名單和圖片會保留</p>'
-+ ((d.archives || []).length ? '<p style="margin:14px 0 0;font-size:13px;font-weight:800;color:#5B21B6;">🗂️ 歷次排名圖（點開長按可存到手機）</p><div class="vote-arch">' + d.archives.map(function(a){ var u = SUPABASE_URL + '/storage/v1/object/public/product-images/' + a.image_path; var dt = String(a.created_at || '').slice(0, 10); return '<a href="#" data-arch="'+escAttr(u)+'"><img src="'+escAttr(u)+'" alt="" loading="lazy">'+escHtml(dt)+'</a>'; }).join('') + '</div>' : '')
++ ((d.archives || []).length ? '<p style="margin:14px 0 0;font-size:13px;font-weight:800;color:#5B21B6;">🗂️ 歷次排名圖（點開長按可存到手機）</p><div class="vote-arch">' + d.archives.map(function(a){ var u = pubImgBase() + a.image_path; /* 投票存檔圖也走 Cloudflare，讀不到會自動改回 Supabase */ var dt = String(a.created_at || '').slice(0, 10); return '<a href="#" data-arch="'+escAttr(u)+'"><img src="'+escAttr(u)+'" alt="" loading="lazy">'+escHtml(dt)+'</a>'; }).join('') + '</div>' : '')
 + '</div>';
 }catch(e){ box.innerHTML = ''; }
 }
