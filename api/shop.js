@@ -17,7 +17,8 @@ function esc(s) {
 }
 function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
 function imgUrl(p, slot) {
-  return SUPABASE_URL + '/storage/v1/object/public/product-images/' + p.id + (slot > 1 ? '-' + slot : '') + '.jpg' + (p.image_version ? '?v=' + p.image_version : '');
+  // 照片從 Cloudflare 讀（不算 Supabase 流量，跟網站一樣）
+  return 'https://shiro-img.odelia16209.workers.dev/' + p.id + (slot > 1 ? '-' + slot : '') + '.jpg' + (p.image_version ? '?v=' + p.image_version : '');
 }
 function slotsOf(p) {
   if (p.photo_slots === null || p.photo_slots === undefined) return [];
