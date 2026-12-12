@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261212-0145';
+var APP_VERSION = '20261212-1230';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2421,6 +2421,7 @@ if(cat){ setCategory(cat); }
 // 後台角色：'owner' 老闆（全部權限）／'helper' 小幫手（除了設定小幫手、看操作紀錄以外都可以）
 var adminRole = null;
 var adminProfitAccess = false;   // 小幫手是否被開放看分潤
+var adminProfitSelf = false;     // 小幫手是否被開放「只看自己的分潤」
 function isHelperRole(){ return adminRole === 'helper'; }
 async function checkAdminAndMaybeShow(){
 var data;
@@ -2432,6 +2433,7 @@ return;
 if(data && data.isAdmin){
 adminRole = data.role || 'owner';
 adminProfitAccess = !!data.profitAccess;
+adminProfitSelf = !!data.profitSelf;
 try{ localStorage.setItem('admin_hint', '1'); }catch(e){}
 if(PRODUCTS_SKIP_CLOSED) await loadProducts();
 showView('admin');
@@ -2451,7 +2453,7 @@ el.innerHTML = '<div class="sub-page-header"><button class="back-btn" data-back=
 + '<button type="button" class="cat-tab admin-tab-btn" data-tab="members">會員</button>'
 + '<button type="button" class="cat-tab admin-tab-btn" data-tab="settings">設定</button>'
 + '<button type="button" class="cat-tab admin-tab-btn" data-tab="stats">📊 熱度</button>'
-+ ((adminRole === 'owner' || adminProfitAccess) ? '<button type="button" class="cat-tab admin-tab-btn" data-tab="profit">💰 分潤</button>' : '')
++ ((adminRole === 'owner' || adminProfitAccess) ? '<button type="button" class="cat-tab admin-tab-btn" data-tab="profit">💰 分潤</button>' : (adminProfitSelf ? '<button type="button" class="cat-tab admin-tab-btn" data-tab="myprofit">💰 我的分潤</button>' : ''))
 + (adminRole === 'owner' ? '<button type="button" class="cat-tab admin-tab-btn" data-tab="logs">📜 紀錄</button>' : '')
 + '</div>'
 + '<div class="guide-content" id="adminTabContent"><p style="font-size:14px;color:var(--muted);">讀取中...</p></div>';
@@ -2463,7 +2465,7 @@ tabBtns[t].addEventListener('click', function(){
 for(var j=0;j<tabBtns.length;j++){ tabBtns[j].classList.remove('active'); }
 this.classList.add('active');
 var tab = this.getAttribute('data-tab');
-if(tab === 'orders'){ loadAdminGroups(); } else if(tab === 'products'){ loadAdminProducts('regular'); } else if(tab === 'inventory'){ loadAdminInventory(); } else if(tab === 'live'){ loadAdminProducts('live'); } else if(tab === 'settings'){ loadAdminSettings(); } else if(tab === 'logs'){ loadAdminLogs(); } else if(tab === 'profit'){ pfKey = null; loadAdminProfit(); } else if(tab === 'stats'){ loadAdminStats(); } else { loadAdminMembers(); }
+if(tab === 'orders'){ loadAdminGroups(); } else if(tab === 'products'){ loadAdminProducts('regular'); } else if(tab === 'inventory'){ loadAdminInventory(); } else if(tab === 'live'){ loadAdminProducts('live'); } else if(tab === 'settings'){ loadAdminSettings(); } else if(tab === 'logs'){ loadAdminLogs(); } else if(tab === 'profit'){ pfKey = null; loadAdminProfit(); } else if(tab === 'myprofit'){ loadMyProfit(); } else if(tab === 'stats'){ loadAdminStats(); } else { loadAdminMembers(); }
 });
 }
 await loadAdminGroups();
@@ -5585,6 +5587,7 @@ var ADMIN_MEMBER_FILTERS = [
 async function loadAdminMembers(){
 var listEl = document.getElementById('adminTabContent');
 if(!listEl) return;
+if(adminRole === 'owner' && !PROFIT_SELF) await loadProfitSelfLinks();
 listEl.innerHTML = '<div id="adminMemberChips" style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;"></div>'
 + '<input type="text" class="gate-input" id="adminMemberSearch" placeholder="搜尋暱稱或 LINE 名稱" style="margin-bottom:6px;">'
 + '<p id="adminMemberHint" style="margin:0 0 12px;font-size:12px;color:var(--muted);"></p>'
@@ -5722,6 +5725,7 @@ return '<div class="order-card" data-line-uid="'+escAttr(m.lineUid)+'" style="ma
 + (adminRole === 'owner'
 ? (m.staffRole === 'helper'
 ? '<button type="button" class="btn btn--full admin-member-profit-btn" data-line-uid="'+escAttr(m.lineUid)+'" data-allow="'+(m.profitAccess ? '0' : '1')+'" style="margin-top:8px;border:1.5px solid '+(m.profitAccess ? 'var(--muted)' : '#1E7A4C')+';color:'+(m.profitAccess ? 'var(--muted)' : '#1E7A4C')+';">'+(m.profitAccess ? '💰 取消分潤權限（目前看得到）' : '💰 開放分潤權限（一起看分潤）')+'</button>'
++ (m.profitAccess ? '' : profitSelfSelectHTML(m))
 + '<button type="button" class="btn btn--full admin-member-staff-btn" data-line-uid="'+escAttr(m.lineUid)+'" data-helper="0" style="margin-top:8px;border:1.5px dashed var(--muted);color:var(--muted);">取消小幫手權限</button>'
 : '<button type="button" class="btn btn--full admin-member-staff-btn" data-line-uid="'+escAttr(m.lineUid)+'" data-helper="1" style="margin-top:8px;border:1.5px dashed #6D28D9;color:#6D28D9;">設為小幫手</button>')
 : '')
@@ -5829,6 +5833,23 @@ showToast(allow ? '已開放分潤權限' : '已取消分潤權限');
 var input = document.getElementById('adminMemberSearch');
 await handleAdminSearchMembers(input ? input.value.trim() : '');
 }catch(e){ alert('操作失敗：' + e.message); b.disabled = false; }
+});
+}
+var psSels = container.querySelectorAll('.admin-member-profitself');
+for(var ps=0; ps<psSels.length; ps++){
+psSels[ps].addEventListener('change', async function(){
+var sel = this, pid = sel.value, nm = sel.options[sel.selectedIndex].text;
+var ok = pid
+? window.confirm('開放她看「💰 我的分潤」，身分是「'+nm+'」？\n\n她只看得到：\n・她有參與的專區／月份\n・她自己墊付、收到、應得多少，和跟她有關的轉帳\n\n她看不到：別人分多少、成本明細，也不能修改。')
+: window.confirm('取消她看自己分潤的權限？');
+if(!ok){ sel.value = (PROFIT_SELF && PROFIT_SELF.links && PROFIT_SELF.links[sel.getAttribute('data-line-uid')]) || ''; return; }
+sel.disabled = true;
+try{
+await callMemberApi('admin-set-profit-self', { lineUid: sel.getAttribute('data-line-uid'), partnerId: pid });
+if(PROFIT_SELF){ PROFIT_SELF.links = PROFIT_SELF.links || {}; if(pid) PROFIT_SELF.links[sel.getAttribute('data-line-uid')] = pid; else delete PROFIT_SELF.links[sel.getAttribute('data-line-uid')]; }
+showToast(pid ? '已開放：只看自己的分潤' : '已取消');
+}catch(e){ alert('操作失敗：' + e.message + (/未知的操作/.test(e.message) ? '\n\n（後台 member-api 還沒更新，請先部署新版）' : '')); }
+sel.disabled = false;
 });
 }
 var unrestrictBtns = container.querySelectorAll('.admin-member-unrestrict-btn');
@@ -6599,6 +6620,53 @@ function pfDefaults(){
 var r = pfSheetRow('_defaults');
 var d = (r && r.data) || {};
 return { partners: (d.partners && d.partners.length) ? d.partners : PF_DEFAULT_PARTNERS };
+}
+// ---------- 💰 小幫手：只看自己的分潤 ----------
+async function loadMyProfit(){
+var el = document.getElementById('adminTabContent');
+if(!el) return;
+el.innerHTML = '<p style="font-size:14px;color:var(--muted);">讀取中...</p>';
+var r;
+try{ r = await callMemberApi('admin-my-profit'); }
+catch(e){ el.innerHTML = '<p style="font-size:14px;color:var(--ignis-deep);">讀取失敗：'+escHtml(e.message)+'</p>'; return; }
+var list = r.sheets || [];
+var head = '<p class="pf-hint">這裡只顯示你有參與的專區／月份，以及你自己的那一份。數字是老闆最後一次按「儲存」時算的，老闆更新後才會變。</p>';
+if(!list.length){ el.innerHTML = head + '<p style="font-size:14px;color:var(--muted);">目前還沒有你參與的分潤表。</p>'; return; }
+el.innerHTML = head + list.map(function(x){
+var d = x.updatedAt ? String(new Date(new Date(x.updatedAt).getTime() + 8*3600000).toISOString()).slice(5, 16).replace('T', ' ') : '';
+var tag = x.done ? '<span class="pf-done">✓ 已分完</span>' : (x.final ? '' : '<span class="pf-prog">進行中・預估</span>');
+var body;
+if(!x.me){
+body = '<p class="pf-hint" style="margin:6px 0 0;">老闆還沒更新這張表，更新後就會顯示你的分潤。</p>';
+}else{
+body = '<div class="pf-line"><span>你墊付的成本</span><span>'+pfMoney(x.me.paid)+'</span></div>'
++ '<div class="pf-line"><span>你收到客人的錢</span><span>'+pfMoney(x.me.received)+'</span></div>'
++ '<div class="pf-line pf-big"><span>'+(x.final ? '你應得' : '你預估應得')+'</span><span>'+pfMoney(x.me.gets)+'</span></div>'
++ '<p class="pf-hint" style="margin:2px 0 6px;">應得＝你墊的成本拿回來＋你分到的利潤</p>'
++ (x.final
+? ((x.transfers || []).length ? x.transfers.map(function(t){ return '<p class="pf-transfer">👉 <b>'+escHtml(t.from)+'</b> 轉給 <b>'+escHtml(t.to)+'</b> <span>'+pfMoney(t.amount)+'</span></p>'; }).join('') : '<p class="pf-transfer" style="color:var(--muted);">你不用轉帳，也不用收錢</p>')
+: '<p class="pf-hint" style="margin:0;">還有單沒結完，全部結單付款後才會算出誰要轉給誰。</p>');
+}
+return '<div class="pf-card" style="margin-bottom:12px;"><p class="pf-ch" style="margin-bottom:4px;">'+escHtml(x.title)+' '+tag+'</p>'
++ '<p class="pf-hint" style="margin:0 0 8px;">'+(x.sub ? escHtml(x.sub)+'・' : '')+(d ? '更新於 '+escHtml(d) : '')+'</p>'
++ body + '</div>';
+}).join('');
+}
+// 老闆：會員頁設定「只看自己的分潤」要用的夥伴名單＋目前的連結
+var PROFIT_SELF = null;
+async function loadProfitSelfLinks(){
+if(adminRole !== 'owner') return;
+try{ PROFIT_SELF = await callMemberApi('admin-get-profit-self-links'); }catch(e){ PROFIT_SELF = { links:{}, partners:[] }; }
+}
+function profitSelfSelectHTML(m){
+var ps = (PROFIT_SELF && PROFIT_SELF.partners) || [];
+var cur = (PROFIT_SELF && PROFIT_SELF.links && PROFIT_SELF.links[m.lineUid]) || '';
+if(!ps.length) return '<p style="margin:8px 0 0;font-size:12px;color:var(--muted);">💰 只看自己的分潤：分潤頁還沒有夥伴名單，先到「💰 分潤」打開任一張表、填好夥伴並儲存。</p>';
+return '<label style="display:block;margin-top:8px;font-size:12.5px;font-weight:800;color:#1E7A4C;">💰 只看自己的分潤（她是分潤表裡的哪一位）'
++ '<select class="gate-input admin-member-profitself" data-line-uid="'+escAttr(m.lineUid)+'" style="margin-top:4px;font-size:14px;">'
++ '<option value="">不開放</option>'
++ ps.map(function(p){ return '<option value="'+escAttr(p.id)+'"'+(p.id === cur ? ' selected' : '')+'>'+escHtml(p.name)+'</option>'; }).join('')
++ '</select></label>';
 }
 async function loadAdminProfit(){
 var listEl = document.getElementById('adminTabContent');
@@ -7719,7 +7787,11 @@ on('#pfSave', 'click', function(){ saveProfitSheet(this); });
 }
 async function saveProfitSheet(btn){
 var c = pfCompute();
-pfData.summary = { paid: Math.round(c.inc.paid), cost: Math.round(c.totalCost), profit: Math.round(c.profit) };
+pfData.summary = { paid: Math.round(c.inc.paid), cost: Math.round(c.totalCost), profit: Math.round(c.profit),
+// 給小幫手「我的分潤」看的：每個人的墊付／收到／應得＋誰轉給誰（小幫手只會拿到她自己那一行）
+final: !!c.final, split: pfSplitText(c), at: new Date().toISOString(),
+people: (c.people || []).map(function(p){ return { id: p.id, name: p.name, paid: Math.round(p.paid || 0), received: Math.round(p.received || 0), gets: Math.round(p.gets || 0) }; }),
+transfers: (c.transfers || []).map(function(t){ return { from: t.from, to: t.to, amount: t.amount }; }) };
 if(btn){ btn.disabled = true; btn.textContent = '儲存中...'; }
 try{
 await callMemberApi('admin-profit-save', { key: pfKey, data: pfData });
@@ -14639,6 +14711,7 @@ var data = await callMemberApi('admin-check');
 if(data && data.isAdmin){
 adminRole = data.role || 'owner';
 adminProfitAccess = !!data.profitAccess;
+adminProfitSelf = !!data.profitSelf;
 try{ localStorage.setItem('admin_hint', '1'); }catch(e){}
 if(PRODUCTS_SKIP_CLOSED){ loadProducts().then(function(){ try{ renderCategoryNav(); renderHome(); renderShop(); renderLive(); }catch(e){} }); }
 row.style.display = 'flex';
