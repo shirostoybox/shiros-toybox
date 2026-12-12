@@ -4,6 +4,17 @@
 const SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
 const LIFF_ID = '2011208900-FRP3QI9Q';
+// 省 Supabase 流量：預覽照片改從 Cloudflare 讀（跟網站一樣）；Cloudflare 沒有那張圖時才用 Supabase
+const SUPA_IMG = SUPABASE_URL + '/storage/v1/object/public/product-images/';
+const CDN_IMG = 'https://shiro-img.odelia16209.workers.dev/';
+// 封面圖：先確認 Cloudflare 有這張，有就用 Cloudflare，沒有就照舊用 Supabase
+async function coverUrl(file, tag) {
+  try {
+    const h = await fetch(CDN_IMG + file + '?check=' + Date.now(), { method: 'HEAD' });
+    if (h.ok) return CDN_IMG + file + '?v=' + tag;
+  } catch (e) { /* 讀不到 Cloudflare 就用 Supabase */ }
+  return SUPA_IMG + file + '?v=' + tag;
+}
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -28,7 +39,7 @@ async function zonePage(req, res) {
           count = rows.length;
           const pub = rows.filter((x) => !x.is_private);
           const last = pub.length ? pub[pub.length - 1] : null;
-          if (last) image = SUPABASE_URL + '/storage/v1/object/public/product-images/' + last.id + '.jpg' + (last.image_version ? '?v=' + last.image_version : '');
+          if (last) image = CDN_IMG + last.id + '.jpg' + (last.image_version ? '?v=' + last.image_version : '');
         }
       }
     } catch (e) { /* 讀不到就用一般的預覽 */ }
@@ -36,11 +47,12 @@ async function zonePage(req, res) {
   // 後台有上傳「分享封面圖」就優先用封面圖，沒有才用最新上架的商品照片
   if (/^[A-Za-z0-9_\-]+$/.test(zoneId)) {
     try {
-      const coverBase = SUPABASE_URL + '/storage/v1/object/public/product-images/zonecover-' + encodeURIComponent(zoneId) + '.jpg';
+      const coverFile = 'zonecover-' + encodeURIComponent(zoneId) + '.jpg';
+      const coverBase = SUPA_IMG + coverFile;
       const h = await fetch(coverBase + '?check=' + Date.now(), { method: 'HEAD' });
       if (h.ok) {
         const tag = String(h.headers.get('etag') || h.headers.get('last-modified') || Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
-        image = coverBase + '?v=' + tag;
+        image = await coverUrl(coverFile, tag);
       }
     } catch (e) { /* 沒有封面圖就用商品照片 */ }
   }
@@ -126,17 +138,18 @@ async function catPage(req, res) {
           if (!label) label = String(rows[0].cat_label || '').trim();
           const pub = rows.filter((x) => !x.is_private);
           const last = pub.length ? pub[pub.length - 1] : null;
-          if (last) image = SUPABASE_URL + '/storage/v1/object/public/product-images/' + last.id + '.jpg' + (last.image_version ? '?v=' + last.image_version : '');
+          if (last) image = CDN_IMG + last.id + '.jpg' + (last.image_version ? '?v=' + last.image_version : '');
         }
       }
     } catch (e) { /* 讀不到就用一般的預覽 */ }
     // 有拼好的分類預覽圖就用它
     try {
-      const coverBase = SUPABASE_URL + '/storage/v1/object/public/product-images/catcover-' + zoneKey + '-' + shortHash(cat) + '.jpg';
+      const coverFile = 'catcover-' + zoneKey + '-' + shortHash(cat) + '.jpg';
+      const coverBase = SUPA_IMG + coverFile;
       const h = await fetch(coverBase + '?check=' + Date.now(), { method: 'HEAD' });
       if (h.ok) {
         const tag = String(h.headers.get('etag') || h.headers.get('last-modified') || Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
-        image = coverBase + '?v=' + tag;
+        image = await coverUrl(coverFile, tag);
       }
     } catch (e) { /* 沒有預覽圖就用商品照片 */ }
   }
@@ -191,13 +204,14 @@ async function pickPage(req, res) {
   const byId = {}; rows.forEach((x) => { byId[x.id] = x; });
   const list = ids.map((id) => byId[id]).filter(Boolean);
   let image = '';
-  if (list.length) image = SUPABASE_URL + '/storage/v1/object/public/product-images/' + list[0].id + '.jpg' + (list[0].image_version ? '?v=' + list[0].image_version : '');
+  if (list.length) image = CDN_IMG + list[0].id + '.jpg' + (list[0].image_version ? '?v=' + list[0].image_version : '');
   try {
-    const coverBase = SUPABASE_URL + '/storage/v1/object/public/product-images/pickcover-' + (code || shortHash(ids.join('.'))) + '.jpg';
+    const coverFile = 'pickcover-' + (code || shortHash(ids.join('.'))) + '.jpg';
+    const coverBase = SUPA_IMG + coverFile;
     const h = await fetch(coverBase + '?check=' + Date.now(), { method: 'HEAD' });
     if (h.ok) {
       const tag = String(h.headers.get('etag') || h.headers.get('last-modified') || Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
-      image = coverBase + '?v=' + tag;
+      image = await coverUrl(coverFile, tag);
     }
   } catch (e) { /* 沒有預覽圖就用商品照片 */ }
   const host = (req.headers && req.headers.host) || 'shiros-toybox.vercel.app';
@@ -212,11 +226,12 @@ async function pickPage(req, res) {
 async function votePage(req, res) {
   let image = '';
   try {
-    const coverBase = SUPABASE_URL + '/storage/v1/object/public/product-images/votecover.jpg';
+    const coverFile = 'votecover.jpg';
+    const coverBase = SUPA_IMG + coverFile;
     const h = await fetch(coverBase + '?check=' + Date.now(), { method: 'HEAD' });
     if (h.ok) {
       const tag = String(h.headers.get('etag') || h.headers.get('last-modified') || Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
-      image = coverBase + '?v=' + tag;
+      image = await coverUrl(coverFile, tag);
     }
   } catch (e) { /* 沒有預覽圖就不放 */ }
   const host = (req.headers && req.headers.host) || 'shiros-toybox.vercel.app';
@@ -274,7 +289,7 @@ module.exports = async (req, res) => {
   const image = product && product.is_private
     ? 'https://' + host + '/custom-cover.jpg'
     : product
-    ? SUPABASE_URL + '/storage/v1/object/public/product-images/' + product.id + (optSlot > 1 && optSlot <= 20 ? '-' + optSlot : '') + '.jpg' + (product.image_version ? '?v=' + product.image_version : '')
+    ? CDN_IMG + product.id + (optSlot > 1 && optSlot <= 20 ? '-' + optSlot : '') + '.jpg' + (product.image_version ? '?v=' + product.image_version : '')
     : '';
 
   const html = '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
