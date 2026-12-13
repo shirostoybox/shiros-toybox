@@ -274,7 +274,7 @@ async function catalogPage(req, res) {
   const host = (req.headers && req.headers.host) || 'shiros-toybox.vercel.app';
   const pageUrl = 'https://' + host + '/g/' + bookId + (ck ? '/' + ck : '');
   const goUrl = 'https://liff.line.me/' + LIFF_ID + '?view=catalog&b=' + bookId + (ck ? '&c=' + ck : '');
-  sendPage(res, { title, desc: '看到喜歡的按愛心 ♡ 熱門款優先開放喊單', image, pageUrl, goUrl, heading: title });
+  sendPage(res, { title, desc: '看到喜歡的按 ❤️ 收藏，會優先找尋商品＋開放喊單', image, pageUrl, goUrl, heading: title });
 }
 
 module.exports = async (req, res) => {
