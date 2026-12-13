@@ -93,7 +93,7 @@ var CDN = 'https://shiro-img.odelia16209.workers.dev/';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
 var MEMBER_API_URL = SUPABASE_URL + '/functions/v1/member-api';
-var ID_TOKEN = '', BOOKS = [], BOOK = null, HEARTS = {}, FILTER = '', SORT = 'default', SEL = {}, WORKING = false, SEARCH = '', ROLEF = '', IS_OWNER = false, RANK = [], RSEL = {}, RONLY = 'todo', RBOOK = '';
+var ID_TOKEN = '', BOOKS = [], BOOK = null, HEARTS = {}, FILTER = '', SORT = 'default', SEL = {}, WORKING = false, NEW_MS = 2 * 24 * 3600 * 1000, SEARCH = '', ROLEF = '', IS_OWNER = false, RANK = [], RSEL = {}, RONLY = 'todo', RBOOK = '';
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function fmt(n){ return Number(n || 0).toLocaleString('en-US'); }
@@ -327,7 +327,7 @@ $('itemList').innerHTML = hit + (list.length ? list.map(function(it){
 var th = thumbUrl(it), n = HEARTS[it.id] || 0;
 return '<div class="it"><input type="checkbox" data-sel="' + esc(it.id) + '"' + (SEL[it.id] ? ' checked' : '') + '>'
 + (th ? '<img src="' + esc(th) + '" alt="" loading="lazy">' : '<span class="ph">沒有照片</span>')
-+ '<div class="tx"><b>' + esc(it.name) + '</b><small>' + esc(charName(it.c) || '（沒有角色）') + (it.jpy ? '・¥' + fmt(it.jpy) : '') + (itemPrice(it) ? '・NT$' + fmt(itemPrice(it)) + '（×' + itemMult(it) + '）' : '') + '</small>' + (itemRoleNames(it).length ? '<small>👤 ' + esc(itemRoleNames(it).join('、')) + '</small>' : '')
++ '<div class="tx"><b>' + (it.t && Date.now() - it.t < NEW_MS ? '<span style="color:#E0335F;">🆕 </span>' : '') + esc(it.name) + '</b><small>' + esc(charName(it.c) || '（沒有角色）') + (it.jpy ? '・¥' + fmt(it.jpy) : '') + (itemPrice(it) ? '・NT$' + fmt(itemPrice(it)) + '（×' + itemMult(it) + '）' : '') + '</small>' + (itemRoleNames(it).length ? '<small>👤 ' + esc(itemRoleNames(it).join('、')) + '</small>' : '')
 + (it.anote ? '<small style="color:#3730A3;">🔒 ' + esc(it.anote.split('\n')[0]).slice(0, 40) + '</small>' : '') + (it.listed ? '<small style="color:var(--ok);font-weight:700;">🚀 已送去上架 ' + mdStr(it.listed) + '</small>' : '') + '</div>'
 + '<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;"><div style="display:flex;gap:6px;"><button type="button" class="hn" data-users="' + esc(it.id) + '">❤️ ' + n + '</button>'
 + '<button type="button" class="ed" data-edit="' + esc(it.id) + '">' + (IS_OWNER ? '✏️' : '🔍') + '</button></div>'
@@ -419,7 +419,7 @@ var dup = BOOK.items.some(function(it){ return it.name === name && it.c === ck; 
 if(dup){ skipped++; return; }
 var jpy = Math.round(Number(x.jpy) || 0);
 var m0 = Number(x.mult) > 0 ? Number(x.mult) : defMult();
-var it = { id: newId('i'), name: name.slice(0, 120), jp: String(x.jp || x.jpName || '').trim().slice(0, 160), note: String(x.note || x.sub || '').trim().slice(0, 300), anote: String(x.adminNote || x.anote || '').trim().slice(0, 500), jpy: jpy, rate: FIX_RATE, mult: m0, price: Math.round(Number(x.price) || 0) || calcPrice(jpy, FIX_RATE, m0), c: ck, v: 0 };
+var it = { id: newId('i'), name: name.slice(0, 120), jp: String(x.jp || x.jpName || '').trim().slice(0, 160), note: String(x.note || x.sub || '').trim().slice(0, 300), anote: String(x.adminNote || x.anote || '').trim().slice(0, 500), jpy: jpy, rate: FIX_RATE, mult: m0, price: Math.round(Number(x.price) || 0) || calcPrice(jpy, FIX_RATE, m0), c: ck, v: 0, t: Date.now() };
 it._src = String(x.img || x.image || x.cover || x.photo || '').trim();
 var who = Array.isArray(x.who) ? x.who : (x.who ? String(x.who).split(/[、,，&＆]/) : []);
 it.r = who.map(function(w){ return roleKeyFor(w); }).filter(Boolean);
