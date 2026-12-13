@@ -255,8 +255,11 @@ async function catalogPage(req, res) {
         const b = await r.json();
         const chars = Array.isArray(b.chars) ? b.chars : [];
         const items = Array.isArray(b.items) ? b.items : [];
-        const ch = ck ? chars.find((c) => c && c.k === ck) : null;
-        const list = ch ? items.filter((it) => it.c === ck) : items;
+        // c 開頭＝分頁（系列），r 開頭＝角色
+        const roles = Array.isArray(b.roles) ? b.roles : [];
+        const isRole = ck.charAt(0) === 'r';
+        const ch = ck ? (isRole ? roles : chars).find((c) => c && c.k === ck) : null;
+        const list = ch ? items.filter((it) => (isRole ? (Array.isArray(it.r) && it.r.indexOf(ck) !== -1) : it.c === ck)) : items;
         title = '❤️ ' + (ch ? ch.name + '｜' : '') + (b.title || '選物圖鑑') + '｜' + list.length + ' 款';
         const key = ch ? ck : '_';
         const cv = b.covers && b.covers[key];
