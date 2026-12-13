@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>❤️ 選物圖鑑管理｜四郎玩具箱</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+:root{
+--ink:#171A24; --paper:#F3F1F4; --card:#FFFFFF; --pink:#FF4F7B; --pink-deep:#E0335F; --pink-soft:#FFE6EE;
+--text:#1B1E27; --muted:#7D8291; --line:#E6E2E8; --ok:#166534; --warn:#B45309; --bad:#B91C1C;
+--font:'Noto Sans TC',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+*{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body{ margin:0; padding:0; }
+body{ background:var(--paper); color:var(--text); font-family:var(--font); -webkit-font-smoothing:antialiased; font-size:14px; }
+button, input, textarea, select{ font-family:inherit; font-size:15px; }
+.wrap{ max-width:620px; margin:0 auto; padding:0 14px calc(60px + env(safe-area-inset-bottom)); }
+.top{ position:sticky; top:0; z-index:10; background:var(--ink); color:#fff; margin:0 -14px 14px; padding:calc(12px + env(safe-area-inset-top)) 16px 12px; display:flex; align-items:center; gap:10px; }
+.top h1{ margin:0; font-size:17px; font-weight:900; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.top .back{ border:0; background:rgba(255,255,255,.14); color:#fff; border-radius:999px; padding:7px 12px; font-size:13px; font-weight:700; }
+.card{ background:var(--card); border-radius:20px; padding:16px; margin-bottom:14px; }
+.card h2{ margin:0 0 10px; font-size:15px; font-weight:900; }
+.card p.hint{ margin:0 0 10px; font-size:12.5px; line-height:1.6; color:var(--muted); }
+.btn{ border:0; border-radius:999px; padding:11px 16px; font-weight:800; font-size:14px; background:var(--ink); color:#fff; }
+.btn--pink{ background:var(--pink); }
+.btn--ghost{ background:#fff; color:var(--text); border:1.5px solid var(--line); }
+.btn--danger{ background:#fff; color:var(--bad); border:1.5px solid #FCA5A5; }
+.btn--full{ width:100%; }
+.btn--sm{ padding:7px 12px; font-size:12.5px; }
+.btn:disabled{ opacity:.5; }
+.row{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+label.f{ display:block; font-size:12.5px; font-weight:700; color:var(--muted); margin:10px 0 4px; }
+input.t, textarea.t, select.t{ width:100%; border:1.5px solid var(--line); border-radius:14px; padding:10px 12px; background:#fff; color:var(--text); }
+textarea.t{ min-height:90px; line-height:1.5; }
+textarea.code{ font-family:ui-monospace,Menlo,monospace; font-size:12.5px; min-height:140px; }
+.msg{ margin:10px 0 0; font-size:13px; line-height:1.6; white-space:pre-line; }
+.books .b{ display:flex; gap:12px; align-items:center; padding:12px; border-radius:16px; border:1.5px solid var(--line); margin-bottom:10px; background:#fff; }
+.books .b img, .books .b .ph{ width:58px; height:58px; border-radius:12px; object-fit:cover; background:#F1EEF0; flex:0 0 auto; }
+.books .b div{ flex:1; min-width:0; }
+.books .b b{ display:block; font-size:15px; }
+.books .b small{ display:block; color:var(--muted); font-size:12px; margin-top:3px; }
+.tag{ display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:#F1F5F9; color:#475569; margin-left:6px; vertical-align:middle; }
+.chars .c{ display:flex; align-items:center; gap:8px; padding:9px 0; border-bottom:1px dashed var(--line); }
+.chars .c:last-child{ border-bottom:0; }
+.chars .c b{ flex:1; font-size:14px; }
+.chars .c small{ color:var(--muted); font-weight:500; margin-left:4px; }
+.chips{ display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; scrollbar-width:none; }
+.chips::-webkit-scrollbar{ display:none; }
+.chip{ flex:0 0 auto; border:1.5px solid var(--line); background:#fff; color:var(--text); border-radius:999px; padding:6px 12px; font-size:12.5px; font-weight:700; white-space:nowrap; }
+.chip.is-on{ background:var(--ink); border-color:var(--ink); color:#fff; }
+.items .it{ display:flex; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
+.items .it:last-child{ border-bottom:0; }
+.items .it input[type=checkbox]{ width:20px; height:20px; flex:0 0 auto; }
+.items .it img, .items .it .ph{ width:60px; height:60px; border-radius:10px; object-fit:contain; background:#F1EEF0; flex:0 0 auto; }
+.items .it .ph{ display:flex; align-items:center; justify-content:center; font-size:10px; color:var(--muted); text-align:center; }
+.items .it .tx{ flex:1; min-width:0; }
+.items .it .tx b{ display:block; font-size:13.5px; line-height:1.4; }
+.items .it .tx small{ display:block; font-size:11.5px; color:var(--muted); margin-top:2px; line-height:1.4; }
+.items .it .hn{ border:1.5px solid #FFC2D3; background:#fff; color:var(--pink-deep); border-radius:999px; padding:5px 9px; font-size:12.5px; font-weight:800; white-space:nowrap; }
+.items .it .ed{ border:1.5px solid var(--line); background:#fff; border-radius:999px; padding:5px 9px; font-size:12.5px; }
+.selbar{ position:sticky; bottom:calc(10px + env(safe-area-inset-bottom)); z-index:9; background:var(--ink); color:#fff; border-radius:18px; padding:10px 12px; display:none; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+.selbar.is-on{ display:flex; }
+.selbar span{ flex:1; font-size:13px; font-weight:700; }
+.modal{ position:fixed; inset:0; z-index:30; background:rgba(10,11,16,.55); display:none; align-items:flex-end; justify-content:center; }
+.modal.is-open{ display:flex; }
+.modal .box{ background:#fff; width:100%; max-width:620px; max-height:88vh; overflow:auto; border-radius:22px 22px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom)); }
+.modal .box h3{ margin:0 0 6px; font-size:16px; }
+.loading{ position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; background:var(--paper); z-index:50; font-size:14px; color:var(--muted); text-align:center; padding:20px; line-height:1.7; }
+.spin{ width:42px; height:42px; border-radius:50%; border:4px solid var(--pink-soft); border-top-color:var(--pink); animation:sp .9s linear infinite; }
+@keyframes sp{ to{ transform:rotate(360deg); } }
+.toast{ position:fixed; left:50%; bottom:calc(80px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:rgba(23,26,36,.92); color:#fff; padding:10px 16px; border-radius:999px; font-size:13px; font-weight:700; z-index:60; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; text-align:center; }
+.toast.is-on{ opacity:1; }
+.users div{ display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px dashed var(--line); font-size:14px; }
+.users small{ color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="loading" id="loading"><div class="spin" id="spin"></div><span id="loadingText">打開圖鑑管理中…</span></div>
+<div class="wrap" id="app" style="display:none;">
+<div class="top"><button type="button" class="back" id="backBtn" style="display:none;">‹ 返回</button><h1 id="topTitle">❤️ 選物圖鑑管理</h1><a href="/" class="back" id="homeBtn" style="text-decoration:none;">回網站</a></div>
+<div id="view"></div>
+</div>
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+// ❤️ 選物圖鑑管理（只有老闆能進）
+// 圖鑑內容和照片全部存在 Cloudflare；打開這一頁不會抓訂單、商品，幾乎不用 Supabase 流量。
+var LIFF_ID = '2011208900-FRP3QI9Q';
+var CDN = 'https://shiro-img.odelia16209.workers.dev/';
+var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
+var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
+var MEMBER_API_URL = SUPABASE_URL + '/functions/v1/member-api';
+var ID_TOKEN = '', BOOKS = [], BOOK = null, HEARTS = {}, FILTER = '', SORT = 'default', SEL = {}, WORKING = false;
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function fmt(n){ return Number(n || 0).toLocaleString('en-US'); }
+function toast(t){ var el = $('toast'); el.textContent = t; el.classList.add('is-on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove('is-on'); }, 2200); }
+function newId(p){ return (p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).replace(/[^a-z0-9]/g, '').slice(0, 24); }
+function thumbUrl(it){ return it.v ? CDN + 'catalog/img/' + BOOK.id + '/' + it.id + '-s.jpg?v=' + it.v : ''; }
+function fullUrl(it){ return it.v ? CDN + 'catalog/img/' + BOOK.id + '/' + it.id + '.jpg?v=' + it.v : ''; }
+function charName(k){ var c = (BOOK.chars || []).filter(function(x){ return x.k === k; })[0]; return c ? c.name : ''; }
+function defRate(){ try{ var v = Number(localStorage.getItem('fixedFxRate')); if(v > 0) return v; }catch(e){} return 0.21; }
+function defMult(){ try{ var v = Number(localStorage.getItem('lastJpyMult')); if(v > 0) return v; }catch(e){} return 1.2; }
+function calcPrice(jpy){ jpy = Number(jpy); var r = Number(BOOK.rate), m = Number(BOOK.mult); return (jpy > 0 && r > 0 && m > 0) ? Math.round(jpy * r * m) : 0; }
+async function api(action, extra, ms){
+var payload = Object.assign({ action:action, idToken:ID_TOKEN }, extra || {});
+var ctrl = new AbortController(); var tm = setTimeout(function(){ ctrl.abort(); }, ms || 45000);
+try{
+var res = await fetch(MEMBER_API_URL, { method:'POST', headers:{ 'Content-Type':'application/json', apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY }, body:JSON.stringify(payload), signal:ctrl.signal });
+var data = await res.json().catch(function(){ return {}; });
+if(res.status === 401) throw new Error('登入過期了，請關掉這一頁重新打開');
+if(!res.ok) throw new Error(data.error || '連線失敗');
+return data;
+}catch(e){ if(e && e.name === 'AbortError') throw new Error('伺服器太久沒回應，請再試一次'); throw e; }
+finally{ clearTimeout(tm); }
+}
+async function getJson(path){
+var r = await fetch(CDN + path + (path.indexOf('?') === -1 ? '?' : '&') + 't=' + Date.now(), { cache:'no-store' });
+if(r.status === 404) return null;
+if(!r.ok) throw new Error('Cloudflare 讀取失敗（' + r.status + '）');
+return await r.json();
+}
+// ---------- 照片：抓官網照片 → 壓縮 → 存到 Cloudflare ----------
+function blobToDataUrl(b){ return new Promise(function(res, rej){ var fr = new FileReader(); fr.onload = function(){ res(fr.result); }; fr.onerror = rej; fr.readAsDataURL(b); }); }
+async function viaWsrv(url){
+if(!/^https?:\/\//i.test(url)) return '';
+var ctrl = new AbortController(); var tm = setTimeout(function(){ ctrl.abort(); }, 20000);
+try{
+var r = await fetch('https://wsrv.nl/?url=' + encodeURIComponent(url.replace(/^https?:\/\//, '')) + '&w=1200&h=1200&fit=inside&we&bg=white&output=jpg&q=88', { signal:ctrl.signal, credentials:'omit' });
+if(!r.ok) return '';
+var b = await r.blob();
+if(!/^image\//.test(b.type || '') || b.size < 1500) return '';
+return await blobToDataUrl(b);
+}catch(e){ return ''; } finally{ clearTimeout(tm); }
+}
+async function viaRelay(url){
+if(!/^https?:\/\/[^\/]+\.jp\//i.test(url)) return '';
+try{ var r = await fetch('/api/img?u=' + encodeURIComponent(url)); if(!r.ok) return ''; var b = await r.blob(); if(!/^image\//.test(b.type || '')) return ''; return await blobToDataUrl(b); }catch(e){ return ''; }
+}
+async function viaBrowser(url){
+try{ var r = await fetch(url, { mode:'cors', referrerPolicy:'no-referrer', credentials:'omit' }); if(r.ok){ var b = await r.blob(); if(/^image\//.test(b.type || '')) return await blobToDataUrl(b); } }catch(e){}
+return '';
+}
+async function fetchPhoto(url){
+if(/^data:image\//.test(url)) return url;
+return (await viaWsrv(url)) || (await viaRelay(url)) || (await viaBrowser(url)) || '';
+}
+function loadImg(src){ return new Promise(function(res, rej){ var im = new Image(); im.crossOrigin = 'anonymous'; im.onload = function(){ res(im); }; im.onerror = function(){ rej(new Error('照片打不開')); }; im.src = src; }); }
+function toJpeg(im, maxDim, q){
+var w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+if(w > maxDim || h > maxDim){ if(w >= h){ h = Math.round(h * maxDim / w); w = maxDim; } else { w = Math.round(w * maxDim / h); h = maxDim; } }
+var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+var ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(im, 0, 0, w, h);
+return cv.toDataURL('image/jpeg', q);
+}
+// 一款兩種大小：大圖 900（點開看）、小圖 360（列表用，客人滑起來快）
+async function uploadItemPhoto(it, dataUrl){
+var im = await loadImg(dataUrl);
+var v = Date.now();
+await api('admin-catalog-upload', { files: [
+{ path: 'catalog/img/' + BOOK.id + '/' + it.id + '.jpg', dataUrl: toJpeg(im, 900, 0.82) },
+{ path: 'catalog/img/' + BOOK.id + '/' + it.id + '-s.jpg', dataUrl: toJpeg(im, 360, 0.8) }
+] }, 60000);
+it.v = v;
+}
+async function saveBook(){
+var r = await api('admin-catalog-save-book', { book: BOOK }, 60000);
+BOOK.ver = r.ver;
+}
+// ---------- 圖鑑列表 ----------
+async function showList(){
+BOOK = null; SEL = {}; FILTER = '';
+$('backBtn').style.display = 'none'; $('homeBtn').style.display = ''; $('topTitle').textContent = '❤️ 選物圖鑑管理';
+$('view').innerHTML = '<div class="card"><p class="hint">把一整個系列放成圖鑑：客人看圖按 ❤️、按 💬 私訊問。圖鑑和照片都放在 Cloudflare，打開這一頁、客人來看圖鑑，幾乎都不用 Supabase 流量。</p><button type="button" class="btn btn--pink btn--full" id="newBookBtn">＋ 新增圖鑑</button></div><div class="card books" id="bookList"><p class="hint">讀取中…</p></div>';
+$('newBookBtn').addEventListener('click', newBook);
+try{
+var idx = await getJson('catalog/index.json');
+BOOKS = (idx && idx.books) || [];
+}catch(e){ $('bookList').innerHTML = '<p class="msg" style="color:var(--bad);">讀取失敗：' + esc(e.message) + '</p>'; return; }
+if(!BOOKS.length){ $('bookList').innerHTML = '<p class="hint" style="margin:0;">還沒有圖鑑，按上面「＋ 新增圖鑑」開始。</p>'; return; }
+$('bookList').innerHTML = BOOKS.map(function(b){
+return '<div class="b" data-book="' + esc(b.id) + '">' + (b.thumb ? '<img src="' + esc(CDN + b.thumb) + '" alt="">' : '<span class="ph"></span>')
++ '<div><b>' + esc(b.title) + (b.hidden ? '<span class="tag">已結束（隱藏）</span>' : '') + '</b><small>' + fmt(b.count) + ' 款・' + fmt(b.chars) + ' 個角色</small></div><span style="font-size:20px;color:var(--muted);">›</span></div>';
+}).join('');
+}
+async function newBook(){
+var title = prompt('圖鑑名稱（例如：史努比小鎮 櫻花系列）');
+if(!title || !title.trim()) return;
+BOOK = { id: newId('b'), title: title.trim().slice(0, 60), sub: '', rate: defRate(), mult: defMult(), hidden: false, chars: [], items: [], covers: {} };
+try{ await saveBook(); toast('已建立圖鑑'); }catch(e){ alert('建立失敗：' + e.message); BOOK = null; return; }
+openBook(BOOK.id, BOOK);
+}
+async function openBook(id, preset){
+$('backBtn').style.display = ''; $('homeBtn').style.display = 'none';
+$('view').innerHTML = '<div class="card"><p class="hint">讀取中…</p></div>';
+try{
+BOOK = preset || await getJson('catalog/book-' + id + '.json');
+if(!BOOK) throw new Error('找不到這本圖鑑');
+BOOK.chars = BOOK.chars || []; BOOK.items = BOOK.items || []; BOOK.covers = BOOK.covers || {};
+if(!(BOOK.rate > 0)) BOOK.rate = defRate();
+if(!(BOOK.mult > 0)) BOOK.mult = defMult();
+HEARTS = (await getJson('catalog/hearts-' + id + '.json')) || {};
+}catch(e){ $('view').innerHTML = '<div class="card"><p class="msg" style="color:var(--bad);">讀取失敗：' + esc(e.message) + '</p></div>'; return; }
+SEL = {}; FILTER = '';
+renderBook();
+}
+// ---------- 一本圖鑑 ----------
+function renderBook(){
+$('topTitle').textContent = BOOK.title;
+var counts = {}; BOOK.items.forEach(function(it){ counts[it.c] = (counts[it.c] || 0) + 1; });
+var totalHearts = 0; Object.keys(HEARTS).forEach(function(k){ totalHearts += HEARTS[k]; });
+$('view').innerHTML =
+'<div class="card"><h2>📤 分享給客人</h2><p class="hint">分享整本，或只分享某個角色（客人點進去會直接停在那個角色）。第一次分享會先做一張預覽大圖，要等幾秒。</p>'
++ '<button type="button" class="btn btn--pink btn--full" data-share="">🔗 分享整本（' + BOOK.items.length + ' 款）</button>'
++ '<div class="chars" style="margin-top:10px;">' + (BOOK.chars.length ? BOOK.chars.map(function(c){
+return '<div class="c"><b>' + esc(c.name) + '<small>' + (counts[c.k] || 0) + ' 款</small></b>'
++ '<button type="button" class="btn btn--ghost btn--sm" data-rename="' + esc(c.k) + '">✏️</button>'
++ (counts[c.k] ? '<button type="button" class="btn btn--sm" data-share="' + esc(c.k) + '">🔗 分享</button>' : '<button type="button" class="btn btn--danger btn--sm" data-delchar="' + esc(c.k) + '">刪除</button>') + '</div>';
+}).join('') : '<p class="hint" style="margin:0;">還沒有角色，匯入商品時會自動建立。</p>') + '</div></div>'
++ '<div class="card"><h2>📥 匯入商品</h2><p class="hint">貼上 Claude 整理好的圖鑑清單，系統會自動抓照片、存到 Cloudflare。可以分好幾次匯入，同一個角色、同名的商品會自動跳過。</p>'
++ '<textarea class="t code" id="impText" placeholder=\'[{ "name":"史努比 和風口金包", "jp":"スヌーピー 和風がま口 (SAKURA Style)", "jpy":1760, "char":"Snoopy", "img":"https://…jpg" }]\'></textarea>'
++ '<button type="button" class="btn btn--full" id="impBtn" style="margin-top:10px;">開始匯入</button><p class="msg" id="impMsg"></p></div>'
++ '<div class="card items"><h2>🛍️ 商品（' + BOOK.items.length + ' 款・❤️ 共 ' + totalHearts + '）</h2>'
++ '<div class="chips" id="fChips"></div>'
++ '<div class="row" style="margin-bottom:6px;"><button type="button" class="btn btn--ghost btn--sm" id="sortBtn">' + (SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序') + '</button>'
++ '<button type="button" class="btn btn--ghost btn--sm" id="selAllBtn">☑️ 全選這頁</button>'
++ '<button type="button" class="btn btn--ghost btn--sm" id="recountBtn">🔄 重新計算愛心</button></div>'
++ '<div id="itemList"></div>'
++ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="copyBtn">📋 複製成上架清單</button><button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button><button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
++ '<div class="card"><h2>⚙️ 圖鑑設定</h2>'
++ '<label class="f">圖鑑名稱</label><input class="t" id="setTitle" value="' + esc(BOOK.title) + '">'
++ '<label class="f">說明（客人會看到，可以不填）</label><textarea class="t" id="setSub" placeholder="例如：2027 年 1 月 福岡連線可以帶回來">' + esc(BOOK.sub) + '</textarea>'
++ '<div class="row"><div style="flex:1;"><label class="f">匯率</label><input class="t" id="setRate" inputmode="decimal" value="' + esc(BOOK.rate) + '"></div><div style="flex:1;"><label class="f">倍數</label><input class="t" id="setMult" inputmode="decimal" value="' + esc(BOOK.mult) + '"></div></div>'
++ '<p class="hint" style="margin-top:6px;">清單沒寫台幣時，用 日幣 × 匯率 × 倍數 算「約 NT$」。</p>'
++ '<label style="display:flex;gap:8px;align-items:center;margin:8px 0 12px;font-size:14px;"><input type="checkbox" id="setHidden"' + (BOOK.hidden ? ' checked' : '') + '> 圖鑑已結束（客人打開會顯示「已經結束囉」）</label>'
++ '<button type="button" class="btn btn--full" id="saveSetBtn">儲存設定</button>'
++ '<button type="button" class="btn btn--ghost btn--full" id="repriceBtn" style="margin-top:8px;">用這個匯率、倍數重算全部台幣</button>'
++ '<p class="msg" id="setMsg"></p></div>'
++ '<div class="card"><button type="button" class="btn btn--danger btn--full" id="delBookBtn">🗑 刪除整本圖鑑</button></div>';
+renderItems();
+bindBook();
+}
+function renderItems(){
+var counts = {}; BOOK.items.forEach(function(it){ counts[it.c] = (counts[it.c] || 0) + 1; });
+$('fChips').innerHTML = '<button type="button" class="chip' + (!FILTER ? ' is-on' : '') + '" data-f="">全部 ' + BOOK.items.length + '</button>'
++ BOOK.chars.filter(function(c){ return counts[c.k]; }).map(function(c){ return '<button type="button" class="chip' + (FILTER === c.k ? ' is-on' : '') + '" data-f="' + esc(c.k) + '">' + esc(c.name) + ' ' + counts[c.k] + '</button>'; }).join('');
+var list = BOOK.items.filter(function(it){ return !FILTER || it.c === FILTER; });
+if(SORT === 'hot'){ var ord = {}; BOOK.items.forEach(function(it, i){ ord[it.id] = i; }); list = list.slice().sort(function(a, b){ return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || ord[a.id] - ord[b.id]; }); }
+$('itemList').innerHTML = list.length ? list.map(function(it){
+var th = thumbUrl(it), n = HEARTS[it.id] || 0;
+return '<div class="it"><input type="checkbox" data-sel="' + esc(it.id) + '"' + (SEL[it.id] ? ' checked' : '') + '>'
++ (th ? '<img src="' + esc(th) + '" alt="" loading="lazy">' : '<span class="ph">沒有照片</span>')
++ '<div class="tx"><b>' + esc(it.name) + '</b><small>' + esc(charName(it.c) || '（沒有角色）') + (it.price ? '・約 NT$' + fmt(it.price) : '') + (it.jpy ? '・¥' + fmt(it.jpy) : '') + '</small>' + (it.jp ? '<small>' + esc(it.jp) + '</small>' : '') + '</div>'
++ '<button type="button" class="hn" data-users="' + esc(it.id) + '">❤️ ' + n + '</button>'
++ '<button type="button" class="ed" data-edit="' + esc(it.id) + '">✏️</button></div>';
+}).join('') : '<p class="hint" style="margin:6px 0 0;">還沒有商品，用上面的「匯入商品」加進來。</p>';
+updateSelbar();
+}
+function updateSelbar(){
+var n = Object.keys(SEL).length;
+$('selbar').classList.toggle('is-on', n > 0);
+$('selText').textContent = '已勾 ' + n + ' 款';
+}
+function bindBook(){
+$('impBtn').addEventListener('click', runImport);
+$('sortBtn').addEventListener('click', function(){ SORT = SORT === 'hot' ? 'default' : 'hot'; this.textContent = SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序'; renderItems(); });
+$('selAllBtn').addEventListener('click', function(){ BOOK.items.forEach(function(it){ if(!FILTER || it.c === FILTER) SEL[it.id] = 1; }); renderItems(); });
+$('selClearBtn').addEventListener('click', function(){ SEL = {}; renderItems(); });
+$('selDelBtn').addEventListener('click', deleteSelected);
+$('copyBtn').addEventListener('click', copySelected);
+$('recountBtn').addEventListener('click', async function(){
+var b = this; b.disabled = true; b.textContent = '計算中…';
+try{ var r = await api('admin-catalog-recount', { bookId: BOOK.id }); HEARTS = r.counts || {}; renderBook(); toast('愛心數已重新計算'); }
+catch(e){ alert('計算失敗：' + e.message); b.disabled = false; b.textContent = '🔄 重新計算愛心'; }
+});
+$('saveSetBtn').addEventListener('click', saveSettings);
+$('repriceBtn').addEventListener('click', async function(){
+if(!readSettings()) return;
+var n = 0; BOOK.items.forEach(function(it){ var p = calcPrice(it.jpy); if(p){ it.price = p; n++; } });
+if(!confirm('用 匯率 ' + BOOK.rate + ' × 倍數 ' + BOOK.mult + ' 重算 ' + n + ' 款有日幣的商品台幣？')) return;
+try{ await saveBook(); renderBook(); toast('已重算 ' + n + ' 款'); }catch(e){ alert('儲存失敗：' + e.message); }
+});
+$('delBookBtn').addEventListener('click', async function(){
+if(!confirm('確定要刪除整本「' + BOOK.title + '」嗎？\n照片、愛心紀錄都會一起刪除，不能復原。')) return;
+if(!confirm('再確認一次：真的要刪除嗎？')) return;
+try{ await api('admin-catalog-delete-book', { bookId: BOOK.id }, 90000); toast('已刪除'); showList(); }catch(e){ alert('刪除失敗：' + e.message); }
+});
+}
+function readSettings(){
+var t = $('setTitle').value.trim();
+if(!t){ alert('請填圖鑑名稱'); return false; }
+var r = Number($('setRate').value), m = Number($('setMult').value);
+if(!(r > 0) || !(m > 0)){ alert('匯率和倍數要填大於 0 的數字'); return false; }
+BOOK.title = t.slice(0, 60); BOOK.sub = $('setSub').value.trim().slice(0, 200); BOOK.rate = r; BOOK.mult = m; BOOK.hidden = $('setHidden').checked;
+return true;
+}
+async function saveSettings(){
+if(!readSettings()) return;
+var b = $('saveSetBtn'); b.disabled = true; b.textContent = '儲存中…';
+try{ await saveBook(); $('topTitle').textContent = BOOK.title; $('setMsg').style.color = 'var(--ok)'; $('setMsg').textContent = '已儲存'; }
+catch(e){ $('setMsg').style.color = 'var(--bad)'; $('setMsg').textContent = '儲存失敗：' + e.message; }
+b.disabled = false; b.textContent = '儲存設定';
+}
+// ---------- 匯入 ----------
+function charKeyFor(name){
+name = String(name || '').trim().slice(0, 40);
+if(!name) return '';
+var low = name.toLowerCase();
+var hit = BOOK.chars.filter(function(c){ return c.name.toLowerCase() === low; })[0];
+if(hit) return hit.k;
+var max = 0; BOOK.chars.forEach(function(c){ var n = Number(String(c.k).replace(/\D/g, '')); if(n > max) max = n; });
+var k = 'c' + (max + 1);
+BOOK.chars.push({ k: k, name: name });
+return k;
+}
+async function runImport(){
+if(WORKING) return;
+var raw = $('impText').value.trim();
+if(!raw){ alert('請先貼上清單'); return; }
+var arr;
+try{ var j = JSON.parse(raw); arr = Array.isArray(j) ? j : (j && Array.isArray(j.items) ? j.items : null); }catch(e){ arr = null; }
+if(!arr){ alert('清單格式不對，請貼上 Claude 給的完整清單（[ 開頭、] 結尾）'); return; }
+var msg = $('impMsg'); msg.style.color = 'var(--text)';
+var added = [], skipped = 0, bad = 0;
+arr.forEach(function(x){
+if(!x || typeof x !== 'object') { bad++; return; }
+var name = String(x.name || '').trim();
+if(!name){ bad++; return; }
+var ck = charKeyFor(x.char || x.character || x.chara || '');
+var dup = BOOK.items.some(function(it){ return it.name === name && it.c === ck; });
+if(dup){ skipped++; return; }
+var jpy = Math.round(Number(x.jpy) || 0);
+var it = { id: newId('i'), name: name.slice(0, 120), jp: String(x.jp || x.jpName || '').trim().slice(0, 160), note: String(x.note || x.sub || '').trim().slice(0, 300), jpy: jpy, price: Math.round(Number(x.price) || 0) || calcPrice(jpy), c: ck, v: 0 };
+it._src = String(x.img || x.image || x.cover || x.photo || '').trim();
+BOOK.items.push(it); added.push(it);
+});
+if(!added.length){ msg.textContent = '沒有新增任何商品' + (skipped ? '（' + skipped + ' 款已經有了）' : '') + (bad ? '（' + bad + ' 筆格式不對）' : ''); return; }
+WORKING = true; $('impBtn').disabled = true;
+msg.textContent = '先建立 ' + added.length + ' 款…';
+try{ await saveBook(); }catch(e){ msg.style.color = 'var(--bad)'; msg.textContent = '儲存失敗：' + e.message; WORKING = false; $('impBtn').disabled = false; return; }
+var done = 0, failed = [], sinceSave = 0, q = added.slice();
+async function worker(){
+while(q.length){
+var it = q.shift();
+try{
+if(!it._src) throw new Error('沒有照片網址');
+var d = await fetchPhoto(it._src);
+if(!d) throw new Error('抓不到照片');
+await uploadItemPhoto(it, d);
+sinceSave++;
+}catch(e){ failed.push(it.name); }
+done++;
+msg.textContent = '抓照片中… ' + done + ' / ' + added.length + '（請不要關掉這一頁）';
+if(sinceSave >= 15){ sinceSave = 0; try{ await saveBook(); }catch(e){} }
+}
+}
+await Promise.all([worker(), worker(), worker()]);
+added.forEach(function(it){ delete it._src; });
+try{ await saveBook(); }catch(e){ msg.style.color = 'var(--bad)'; msg.textContent = '照片都處理好了，但最後儲存失敗：' + e.message + '\n請按「圖鑑設定」裡的「儲存設定」再存一次'; WORKING = false; $('impBtn').disabled = false; return; }
+WORKING = false;
+renderBook();
+var m2 = $('impMsg');
+m2.style.color = failed.length ? 'var(--warn)' : 'var(--ok)';
+m2.textContent = '完成：新增 ' + added.length + ' 款' + (skipped ? '・跳過 ' + skipped + ' 款（已經有了）' : '') + (bad ? '・' + bad + ' 筆格式不對' : '')
++ (failed.length ? '\n⚠️ 這 ' + failed.length + ' 款抓不到照片，可以按 ✏️ 自己換照片：\n' + failed.slice(0, 20).join('\n') + (failed.length > 20 ? '\n…' : '') : '');
+}
+// ---------- 編輯一款 ----------
+function openModal(html){ $('modalBox').innerHTML = html; $('modal').classList.add('is-open'); }
+function closeModal(){ $('modal').classList.remove('is-open'); }
+function editItem(id){
+var it = BOOK.items.filter(function(x){ return x.id === id; })[0]; if(!it) return;
+var th = thumbUrl(it);
+openModal('<h3>✏️ 編輯</h3>'
++ (th ? '<img src="' + esc(fullUrl(it)) + '" alt="" style="width:100%;max-height:260px;object-fit:contain;border-radius:14px;background:#F6F4F6;margin:6px 0;">' : '')
++ '<label class="btn btn--ghost btn--full" style="display:block;text-align:center;margin-top:6px;">📷 換照片<input type="file" accept="image/*" id="edFile" style="display:none;"></label>'
++ '<label class="f">名稱（中文）</label><input class="t" id="edName" value="' + esc(it.name) + '">'
++ '<label class="f">日文名稱</label><input class="t" id="edJp" value="' + esc(it.jp) + '">'
++ '<div class="row"><div style="flex:1;"><label class="f">日幣</label><input class="t" id="edJpy" inputmode="numeric" value="' + esc(it.jpy || '') + '"></div><div style="flex:1;"><label class="f">約台幣</label><input class="t" id="edPrice" inputmode="numeric" value="' + esc(it.price || '') + '"></div></div>'
++ '<label class="f">角色</label><select class="t" id="edChar"><option value="">（沒有角色）</option>' + BOOK.chars.map(function(c){ return '<option value="' + esc(c.k) + '"' + (c.k === it.c ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '<option value="__new">＋ 新角色…</option></select>'
++ '<label class="f">補充說明（客人點開會看到）</label><textarea class="t" id="edNote">' + esc(it.note) + '</textarea>'
++ '<p class="msg" id="edMsg"></p>'
++ '<div class="row" style="margin-top:10px;"><button type="button" class="btn" id="edSave" style="flex:1;">儲存</button><button type="button" class="btn btn--ghost" id="edCancel">取消</button></div>'
++ '<button type="button" class="btn btn--danger btn--full" id="edDel" style="margin-top:10px;">🗑 刪除這一款</button>');
+$('edCancel').onclick = closeModal;
+$('edJpy').oninput = function(){ var p = calcPrice(this.value); if(p) $('edPrice').value = p; };
+$('edFile').onchange = async function(){
+var f = this.files && this.files[0]; if(!f) return;
+$('edMsg').textContent = '照片上傳中…';
+try{ var d = await blobToDataUrl(f); await uploadItemPhoto(it, d); await saveBook(); $('edMsg').style.color = 'var(--ok)'; $('edMsg').textContent = '照片已更換'; renderItems(); }
+catch(e){ $('edMsg').style.color = 'var(--bad)'; $('edMsg').textContent = '照片上傳失敗：' + e.message; }
+};
+$('edSave').onclick = async function(){
+var nm = $('edName').value.trim(); if(!nm){ alert('請填名稱'); return; }
+var ck = $('edChar').value;
+if(ck === '__new'){ var nn = prompt('新角色名稱'); if(!nn || !nn.trim()) return; ck = charKeyFor(nn); }
+it.name = nm.slice(0, 120); it.jp = $('edJp').value.trim().slice(0, 160); it.jpy = Math.round(Number($('edJpy').value) || 0); it.price = Math.round(Number($('edPrice').value) || 0); it.c = ck; it.note = $('edNote').value.trim().slice(0, 300);
+this.disabled = true; this.textContent = '儲存中…';
+try{ await saveBook(); closeModal(); renderBook(); toast('已儲存'); }catch(e){ alert('儲存失敗：' + e.message); this.disabled = false; this.textContent = '儲存'; }
+};
+$('edDel').onclick = async function(){
+if(!confirm('刪除「' + it.name + '」？')) return;
+await removeItems([it.id]); closeModal();
+};
+}
+async function removeItems(ids){
+var set = {}; ids.forEach(function(x){ set[x] = 1; });
+var gone = BOOK.items.filter(function(it){ return set[it.id]; });
+BOOK.items = BOOK.items.filter(function(it){ return !set[it.id]; });
+try{
+await saveBook();
+var paths = []; gone.forEach(function(it){ if(it.v){ paths.push('catalog/img/' + BOOK.id + '/' + it.id + '.jpg', 'catalog/img/' + BOOK.id + '/' + it.id + '-s.jpg'); } });
+for(var i = 0; i < paths.length; i += 300){ try{ await api('admin-catalog-delete-photos', { paths: paths.slice(i, i + 300) }); }catch(e){} }
+ids.forEach(function(x){ delete SEL[x]; });
+renderBook(); toast('已刪除 ' + gone.length + ' 款');
+}catch(e){ alert('刪除失敗：' + e.message); BOOK.items = BOOK.items.concat(gone); renderBook(); }
+}
+async function deleteSelected(){
+var ids = Object.keys(SEL); if(!ids.length) return;
+if(!confirm('刪除勾選的 ' + ids.length + ' 款？（愛心紀錄會留著，不影響）')) return;
+await removeItems(ids);
+}
+// 勾選的款式 → 變成後台「批次匯入商品」的清單（照片直接用 Cloudflare 上的）
+async function copySelected(){
+var items = BOOK.items.filter(function(it){ return SEL[it.id]; });
+if(!items.length) return;
+var out = items.map(function(it){
+var o = { type: 'item', name: it.name, sub: it.note || '', category: charName(it.c) || BOOK.title };
+if(it.jpy) o.jpy = it.jpy;
+if(it.price) o.price = it.price;
+if(it.v) o.cover = fullUrl(it);
+return o;
+});
+var txt = JSON.stringify(out, null, 2);
+var ok = false;
+try{ await navigator.clipboard.writeText(txt); ok = true; }catch(e){}
+openModal('<h3>📋 上架清單（' + items.length + ' 款）</h3><p class="hint">' + (ok ? '✅ 已經複製好了。' : '請長按下面全選、複製。') + '到後台「限時連線」或「商品」→「📥 批次匯入商品」貼上，確認價格、分類後再匯入。</p><textarea class="t code" readonly style="min-height:240px;">' + esc(txt) + '</textarea><button type="button" class="btn btn--full" style="margin-top:10px;" id="cpClose">關閉</button>');
+$('cpClose').onclick = closeModal;
+}
+async function showUsers(id){
+var it = BOOK.items.filter(function(x){ return x.id === id; })[0]; if(!it) return;
+openModal('<h3>❤️ ' + esc(it.name) + '</h3><div class="users" id="usersBox"><p class="hint">讀取中…</p></div><button type="button" class="btn btn--full" style="margin-top:12px;" id="uClose">關閉</button>');
+$('uClose').onclick = closeModal;
+try{
+var r = await api('admin-catalog-hearts-users', { bookId: BOOK.id, itemId: id });
+var us = r.users || [];
+if(typeof HEARTS[id] !== 'number' || HEARTS[id] !== us.length){ if(us.length) HEARTS[id] = us.length; else delete HEARTS[id]; }
+$('usersBox').innerHTML = us.length ? us.map(function(u){ var d = new Date(u.at); return '<div><b>' + esc(u.name) + '</b><small>' + (d.getMonth() + 1) + '/' + d.getDate() + '</small></div>'; }).join('') : '<p class="hint">還沒有人按愛心</p>';
+}catch(e){ $('usersBox').innerHTML = '<p class="msg" style="color:var(--bad);">讀取失敗：' + esc(e.message) + '</p>'; }
+}
+// ---------- 角色 ----------
+async function renameChar(k){
+var c = BOOK.chars.filter(function(x){ return x.k === k; })[0]; if(!c) return;
+var nn = prompt('角色名稱', c.name); if(!nn || !nn.trim() || nn.trim() === c.name) return;
+c.name = nn.trim().slice(0, 40);
+try{ await saveBook(); renderBook(); }catch(e){ alert('儲存失敗：' + e.message); }
+}
+async function deleteChar(k){
+BOOK.chars = BOOK.chars.filter(function(x){ return x.k !== k; });
+try{ await saveBook(); renderBook(); }catch(e){ alert('儲存失敗：' + e.message); }
+}
+// ---------- 分享：先做預覽大圖（1200×630，LINE 預覽用），再分享 /g/ 連結 ----------
+async function makeCover(k){
+var items = BOOK.items.filter(function(it){ return it.v && (!k || it.c === k); });
+var ord = {}; BOOK.items.forEach(function(it, i){ ord[it.id] = i; });
+items.sort(function(a, b){ return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || ord[a.id] - ord[b.id]; });
+items = items.slice(0, 3);
+if(!items.length) return 0;
+var cv = document.createElement('canvas'); cv.width = 1200; cv.height = 630;
+var ctx = cv.getContext('2d');
+ctx.fillStyle = '#FFE6EE'; ctx.fillRect(0, 0, 1200, 630);
+var size = 360, gap = 30, total = items.length * size + (items.length - 1) * gap, x0 = Math.round((1200 - total) / 2);
+for(var i = 0; i < items.length; i++){
+var x = x0 + i * (size + gap), y = 40;
+ctx.fillStyle = '#fff'; ctx.fillRect(x, y, size, size);
+try{
+var im = await loadImg(fullUrl(items[i]) + '&cv=1');   // 加參數：避免用到沒有跨網域權限的舊快取，畫布才不會被鎖住
+var s = Math.min(size / im.naturalWidth, size / im.naturalHeight), w = im.naturalWidth * s, h = im.naturalHeight * s;
+ctx.drawImage(im, x + (size - w) / 2, y + (size - h) / 2, w, h);
+}catch(e){}
+}
+var cnt = k ? BOOK.items.filter(function(it){ return it.c === k; }).length : BOOK.items.length;
+var title = (k ? charName(k) + '｜' : '') + BOOK.title;
+ctx.fillStyle = '#9D174D'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+var fs = 56; ctx.font = '900 ' + fs + 'px "Noto Sans TC", -apple-system, sans-serif';
+while(ctx.measureText(title).width > 1120 && fs > 30){ fs -= 2; ctx.font = '900 ' + fs + 'px "Noto Sans TC", -apple-system, sans-serif'; }
+ctx.fillText(title, 600, 482);
+ctx.fillStyle = '#E0335F'; ctx.font = '700 34px "Noto Sans TC", -apple-system, sans-serif';
+ctx.fillText('❤️ 共 ' + cnt + ' 款・喜歡的按愛心', 600, 562);
+var key = k || '_';
+await api('admin-catalog-upload', { files: [{ path: 'catalog/cover/' + BOOK.id + (k ? '-' + k : '') + '.jpg', dataUrl: cv.toDataURL('image/jpeg', 0.85) }] }, 60000);
+BOOK.covers[key] = Date.now();
+await saveBook();
+return BOOK.covers[key];
+}
+async function shareBook(k, btn){
+var old = btn ? btn.textContent : '';
+if(btn){ btn.disabled = true; btn.textContent = '做預覽圖中…'; }
+try{
+var v = await makeCover(k);
+var url = location.origin + '/g/' + BOOK.id + (k ? '/' + k : '') + (v ? '?v=' + v : '');
+var cnt = k ? BOOK.items.filter(function(it){ return it.c === k; }).length : BOOK.items.length;
+var text = '❤️ ' + (k ? charName(k) + '｜' : '') + BOOK.title + '｜' + cnt + ' 款\n看到喜歡的按愛心 ♡ 熱門款優先開放喊單\n' + url;
+var done = false;
+try{
+if(liff.isInClient() && liff.isApiAvailable('shareTargetPicker')){
+var r = await liff.shareTargetPicker([{ type:'text', text: text }]);
+done = true; if(r) toast('已分享 ♡');
+}
+}catch(e){}
+if(!done){
+var ok = false; try{ await navigator.clipboard.writeText(text); ok = true; }catch(e){}
+openModal('<h3>🔗 分享連結</h3><p class="hint">' + (ok ? '✅ 已經複製好了，到 LINE 群組貼上就好。' : '請長按下面全選、複製，到 LINE 群組貼上。') + '</p><textarea class="t" readonly style="min-height:120px;">' + esc(text) + '</textarea><button type="button" class="btn btn--full" style="margin-top:10px;" id="shClose">關閉</button>');
+$('shClose').onclick = closeModal;
+}
+}catch(e){ alert('分享失敗：' + e.message); }
+if(btn){ btn.disabled = false; btn.textContent = old; }
+}
+// ---------- 點擊 ----------
+document.addEventListener('click', function(e){
+var t = e.target; if(!t || !t.closest) return;
+var b = t.closest('[data-book]'); if(b){ openBook(b.getAttribute('data-book')); return; }
+var s = t.closest('[data-share]'); if(s){ shareBook(s.getAttribute('data-share'), s); return; }
+var rn = t.closest('[data-rename]'); if(rn){ renameChar(rn.getAttribute('data-rename')); return; }
+var dc = t.closest('[data-delchar]'); if(dc){ deleteChar(dc.getAttribute('data-delchar')); return; }
+var f = t.closest('[data-f]'); if(f){ FILTER = f.getAttribute('data-f'); renderItems(); return; }
+var u = t.closest('[data-users]'); if(u){ showUsers(u.getAttribute('data-users')); return; }
+var ed = t.closest('[data-edit]'); if(ed){ editItem(ed.getAttribute('data-edit')); return; }
+if(t === $('modal')) closeModal();
+});
+document.addEventListener('change', function(e){
+var t = e.target; if(!t || !t.getAttribute) return;
+var id = t.getAttribute('data-sel'); if(!id) return;
+if(t.checked) SEL[id] = 1; else delete SEL[id];
+updateSelbar();
+});
+$('backBtn').addEventListener('click', function(){ if(WORKING && !confirm('還在匯入中，離開會中斷，確定嗎？')) return; WORKING = false; showList(); });
+window.addEventListener('beforeunload', function(e){ if(WORKING){ e.preventDefault(); e.returnValue = ''; } });
+// ---------- 開始：只確認是不是老闆（很小的一筆），不抓訂單、商品 ----------
+async function start(){
+try{ await liff.init({ liffId: LIFF_ID }); }
+catch(e){ $('loadingText').textContent = '請從 LINE 打開（' + (e && e.message ? e.message : '') + '）'; $('spin').style.display = 'none'; return; }
+if(!liff.isLoggedIn()){ liff.login({ redirectUri: location.href }); return; }
+ID_TOKEN = liff.getIDToken() || '';
+try{
+var r = await api('admin-check');
+if(!r.isOwner){ $('loadingText').textContent = '只有老闆可以進來這一頁'; $('spin').style.display = 'none'; return; }
+}catch(e){ $('loadingText').textContent = '確認身分失敗：' + e.message; $('spin').style.display = 'none'; return; }
+$('loading').style.display = 'none'; $('app').style.display = '';
+var bq = new URLSearchParams(location.search).get('b');
+if(bq && /^[a-z0-9]{2,24}$/.test(bq)) openBook(bq); else showList();
+}
+start();
+</script>
+</body>
+</html>
