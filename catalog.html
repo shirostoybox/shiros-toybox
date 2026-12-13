@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>❤️ 選物圖鑑｜四郎玩具箱</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+:root{
+--ink:#171A24; --paper:#F6F3F5; --card:#FFFFFF; --pink:#FF4F7B; --pink-deep:#E0335F; --pink-soft:#FFE6EE;
+--text:#1B1E27; --muted:#7D8291; --line:#ECE6EA; --r:18px;
+--font:'Noto Sans TC',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+*{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body{ margin:0; padding:0; }
+body{ background:var(--paper); color:var(--text); font-family:var(--font); -webkit-font-smoothing:antialiased; }
+button{ font-family:inherit; }
+.wrap{ max-width:560px; margin:0 auto; min-height:100vh; padding-bottom:calc(40px + env(safe-area-inset-bottom)); }
+.hero{ background:var(--ink); color:#fff; padding:22px 18px 18px; border-radius:0 0 26px 26px; }
+.hero small{ display:block; font-size:12px; letter-spacing:.08em; color:#FFB3C6; font-weight:700; }
+.hero h1{ margin:6px 0 6px; font-size:23px; line-height:1.3; font-weight:900; }
+.hero p{ margin:0; font-size:13px; line-height:1.6; color:#C9CCD6; white-space:pre-line; }
+.hero .tip{ margin-top:12px; padding:10px 12px; border-radius:14px; background:rgba(255,79,123,.14); color:#FFD3DF; font-size:12.5px; line-height:1.6; }
+.bar{ position:sticky; top:0; z-index:5; background:rgba(246,243,245,.96); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); padding:10px 0 8px; border-bottom:1px solid var(--line); }
+.chips{ display:flex; gap:8px; overflow-x:auto; padding:0 14px 4px; scrollbar-width:none; }
+.chips::-webkit-scrollbar{ display:none; }
+.chip{ flex:0 0 auto; border:1.5px solid var(--line); background:#fff; color:var(--text); border-radius:999px; padding:8px 14px; font-size:13.5px; font-weight:700; white-space:nowrap; }
+.chip small{ font-weight:500; color:var(--muted); margin-left:3px; }
+.chip.is-on{ background:var(--ink); border-color:var(--ink); color:#fff; }
+.chip.is-on small{ color:#C9CCD6; }
+.tools{ display:flex; gap:8px; padding:8px 14px 0; }
+.tool{ border:1.5px solid var(--line); background:#fff; border-radius:999px; padding:6px 12px; font-size:12.5px; font-weight:700; color:var(--text); }
+.tool.is-on{ background:var(--pink-soft); border-color:#FFC2D3; color:var(--pink-deep); }
+.grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:14px; }
+.card{ background:var(--card); border-radius:var(--r); overflow:hidden; box-shadow:0 1px 0 rgba(0,0,0,.03); display:flex; flex-direction:column; }
+.ph{ position:relative; aspect-ratio:1/1; background:#F1EEF0; }
+.ph img{ width:100%; height:100%; object-fit:contain; display:block; background:#fff; }
+.ph .noimg{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--muted); }
+.ph .ctag{ position:absolute; left:8px; top:8px; background:rgba(23,26,36,.78); color:#fff; font-size:11px; font-weight:700; padding:3px 8px; border-radius:999px; max-width:80%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.info{ padding:10px 10px 4px; flex:1; }
+.info b{ display:block; font-size:13.5px; line-height:1.45; font-weight:700; }
+.info .jp{ display:block; margin-top:3px; font-size:11px; color:var(--muted); line-height:1.4; }
+.info .pr{ display:block; margin-top:6px; font-size:13px; font-weight:900; color:var(--pink-deep); }
+.info .pr small{ font-weight:500; color:var(--muted); font-size:11px; margin-left:4px; }
+.acts{ display:flex; gap:6px; padding:8px 10px 10px; }
+.heart{ flex:1; display:flex; align-items:center; justify-content:center; gap:5px; border:1.5px solid #FFC2D3; background:#fff; color:var(--pink-deep); border-radius:999px; padding:8px 6px; font-size:13px; font-weight:900; }
+.heart.is-on{ background:var(--pink); border-color:var(--pink); color:#fff; }
+.heart .n{ font-weight:700; }
+.ask{ flex:0 0 auto; border:1.5px solid var(--line); background:#fff; color:var(--text); border-radius:999px; padding:8px 11px; font-size:13px; font-weight:700; }
+.more{ height:1px; }
+.empty{ padding:50px 20px; text-align:center; color:var(--muted); font-size:14px; line-height:1.8; }
+.loading{ position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; background:var(--paper); z-index:50; font-size:14px; color:var(--muted); }
+.spin{ width:42px; height:42px; border-radius:50%; border:4px solid var(--pink-soft); border-top-color:var(--pink); animation:sp 0.9s linear infinite; }
+@keyframes sp{ to{ transform:rotate(360deg); } }
+.viewer{ position:fixed; inset:0; z-index:40; background:rgba(10,11,16,.92); display:none; flex-direction:column; }
+.viewer.is-open{ display:flex; }
+.viewer .top{ display:flex; justify-content:flex-end; padding:calc(10px + env(safe-area-inset-top)) 12px 6px; }
+.viewer .x{ border:0; background:rgba(255,255,255,.14); color:#fff; width:40px; height:40px; border-radius:50%; font-size:20px; }
+.viewer .img{ flex:1; display:flex; align-items:center; justify-content:center; padding:6px 10px; min-height:0; }
+.viewer .img img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:12px; background:#fff; }
+.viewer .panel{ background:#fff; border-radius:22px 22px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); }
+.viewer .panel b{ display:block; font-size:16px; line-height:1.45; }
+.viewer .panel .jp{ display:block; margin-top:4px; font-size:12px; color:var(--muted); }
+.viewer .panel .pr{ display:block; margin-top:8px; font-size:15px; font-weight:900; color:var(--pink-deep); }
+.viewer .panel .pr small{ font-weight:500; color:var(--muted); font-size:12px; margin-left:6px; }
+.viewer .panel .note{ margin:8px 0 0; font-size:13px; line-height:1.6; color:#41454F; white-space:pre-line; }
+.viewer .panel .acts{ padding:12px 0 0; }
+.viewer .panel .heart, .viewer .panel .ask{ padding:12px 10px; font-size:15px; }
+.toast{ position:fixed; left:50%; bottom:calc(26px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:rgba(23,26,36,.92); color:#fff; padding:10px 16px; border-radius:999px; font-size:13px; font-weight:700; z-index:60; opacity:0; transition:opacity .2s; pointer-events:none; white-space:nowrap; }
+.toast.is-on{ opacity:1; }
+.foot{ text-align:center; padding:6px 20px 20px; font-size:12px; color:var(--muted); line-height:1.7; }
+.foot a{ color:var(--pink-deep); font-weight:700; text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="loading" id="loading"><div class="spin"></div><span id="loadingText">打開圖鑑中…</span></div>
+<div class="wrap" id="app" style="display:none;">
+<div class="hero">
+<small>❤️ 四郎玩具箱・選物圖鑑</small>
+<h1 id="bookTitle"></h1>
+<p id="bookSub"></p>
+<div class="tip">看到喜歡的按 <b>❤️ 想要</b>，按的人越多越會優先開放喊單；想問尺寸、細節按 <b>💬 問問</b> 直接私訊我們 ♡</div>
+</div>
+<div class="bar">
+<div class="chips" id="chips"></div>
+<div class="tools">
+<button type="button" class="tool" id="sortBtn">🆕 預設順序</button>
+<button type="button" class="tool" id="mineBtn">❤️ 我按過的</button>
+</div>
+</div>
+<div class="grid" id="grid"></div>
+<div class="more" id="more"></div>
+<div class="empty" id="empty" style="display:none;"></div>
+<div class="foot">四郎玩具箱・<a href="https://liff.line.me/2011208900-FRP3QI9Q">逛逛正在開放喊單的商品 ›</a></div>
+</div>
+<div class="viewer" id="viewer">
+<div class="top"><button type="button" class="x" id="viewerClose" aria-label="關閉">✕</button></div>
+<div class="img"><img id="viewerImg" alt=""></div>
+<div class="panel" id="viewerPanel"></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+// ❤️ 選物圖鑑（客人頁）
+// 圖鑑內容、照片、愛心數全部從 Cloudflare 讀，不用 Supabase 流量；
+// 只有「我按過哪些」和「按愛心」會送一小筆到後台。
+var LIFF_ID = '2011208900-FRP3QI9Q';
+var OA_ID = '@324flvar';
+var CDN = 'https://shiro-img.odelia16209.workers.dev/';
+var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
+var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
+var MEMBER_API_URL = SUPABASE_URL + '/functions/v1/member-api';
+var Q = new URLSearchParams(location.search);
+var BOOK_ID = String(Q.get('b') || '').replace(/[^a-z0-9]/g, '').slice(0, 24);
+var BOOK = null, HEARTS = {}, MINE = {}, CHAR = String(Q.get('c') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
+var SORT = 'default', ONLY_MINE = false, ID_TOKEN = '', LOGIN_STATE = 'pending', LIST = [], SHOWN = 0, PAGE = 40, BUSY = {};
+function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function $(id){ return document.getElementById(id); }
+function toast(t){ var el = $('toast'); el.textContent = t; el.classList.add('is-on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove('is-on'); }, 1800); }
+function fmt(n){ return Number(n || 0).toLocaleString('en-US'); }
+function thumbUrl(it){ return it.v ? CDN + 'catalog/img/' + BOOK.id + '/' + it.id + '-s.jpg?v=' + it.v : ''; }
+function fullUrl(it){ return it.v ? CDN + 'catalog/img/' + BOOK.id + '/' + it.id + '.jpg?v=' + it.v : ''; }
+function charName(k){ var c = (BOOK.chars || []).filter(function(x){ return x.k === k; })[0]; return c ? c.name : ''; }
+function priceHTML(it){
+if(!it.price && !it.jpy) return '';
+return '<span class="pr">' + (it.price ? '約 NT$' + fmt(it.price) : '') + (it.jpy ? '<small>¥' + fmt(it.jpy) + '</small>' : '') + '</span>';
+}
+async function getJson(path){
+var r = await fetch(CDN + path, { cache:'no-store' });
+if(!r.ok) throw new Error('HTTP ' + r.status);
+return await r.json();
+}
+async function api(action, extra){
+var payload = Object.assign({ action:action, idToken:ID_TOKEN }, extra || {});
+var ctrl = new AbortController(); var tm = setTimeout(function(){ ctrl.abort(); }, 20000);
+try{
+var res = await fetch(MEMBER_API_URL, { method:'POST', headers:{ 'Content-Type':'application/json', apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY }, body:JSON.stringify(payload), signal:ctrl.signal });
+var data = await res.json().catch(function(){ return {}; });
+if(res.status === 401) throw new Error('登入過期了，請關掉圖鑑重新打開');
+if(!res.ok) throw new Error(data.error || '連線失敗');
+return data;
+}catch(e){ if(e && e.name === 'AbortError') throw new Error('網路太慢，請再試一次'); throw e; }
+finally{ clearTimeout(tm); }
+}
+// ---------- 畫面 ----------
+function renderChips(){
+var counts = {}; (BOOK.items || []).forEach(function(it){ counts[it.c] = (counts[it.c] || 0) + 1; });
+var html = '<button type="button" class="chip' + (!CHAR ? ' is-on' : '') + '" data-c="">全部<small>' + BOOK.items.length + '</small></button>';
+(BOOK.chars || []).forEach(function(c){
+if(!counts[c.k]) return;
+html += '<button type="button" class="chip' + (CHAR === c.k ? ' is-on' : '') + '" data-c="' + esc(c.k) + '">' + esc(c.name) + '<small>' + counts[c.k] + '</small></button>';
+});
+$('chips').innerHTML = html;
+var on = $('chips').querySelector('.is-on'); if(on && on.scrollIntoView) try{ on.scrollIntoView({ inline:'center', block:'nearest' }); }catch(e){}
+}
+function buildList(){
+var list = (BOOK.items || []).filter(function(it){ return (!CHAR || it.c === CHAR) && (!ONLY_MINE || MINE[it.id]); });
+if(SORT === 'hot'){
+var order = {}; (BOOK.items || []).forEach(function(it, i){ order[it.id] = i; });
+list = list.slice().sort(function(a, b){ return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || order[a.id] - order[b.id]; });
+}
+LIST = list; SHOWN = 0;
+$('grid').innerHTML = '';
+var nMine = Object.keys(MINE).length;
+$('mineBtn').textContent = '❤️ 我按過的' + (nMine ? '（' + nMine + '）' : '');
+$('mineBtn').classList.toggle('is-on', ONLY_MINE);
+$('sortBtn').textContent = SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序';
+$('sortBtn').classList.toggle('is-on', SORT === 'hot');
+if(!list.length){
+$('empty').style.display = '';
+$('empty').innerHTML = ONLY_MINE ? '你還沒有按過愛心喔 ♡<br>看到喜歡的按「❤️ 想要」' : '這裡還沒有商品';
+}else{ $('empty').style.display = 'none'; }
+showMore();
+}
+function cardHTML(it){
+var on = !!MINE[it.id], n = HEARTS[it.id] || 0, th = thumbUrl(it), cn = !CHAR ? charName(it.c) : '';
+return '<div class="card" data-id="' + esc(it.id) + '">'
++ '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
++ '<div class="info" data-open="' + esc(it.id) + '"><b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '') + priceHTML(it) + '</div>'
++ '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 想要<span class="n">' + (n ? n : '') + '</span></button>'
++ '<button type="button" class="ask" data-ask="' + esc(it.id) + '">💬 問問</button></div>'
++ '</div>';
+}
+function showMore(){
+if(SHOWN >= LIST.length) return;
+var part = LIST.slice(SHOWN, SHOWN + PAGE);
+$('grid').insertAdjacentHTML('beforeend', part.map(cardHTML).join(''));
+SHOWN += part.length;
+}
+function refreshCard(id){
+var it = (BOOK.items || []).filter(function(x){ return x.id === id; })[0];
+if(!it) return;
+document.querySelectorAll('[data-heart="' + id + '"]').forEach(function(b){
+var on = !!MINE[id], n = HEARTS[id] || 0;
+b.classList.toggle('is-on', on);
+b.innerHTML = (on ? '❤️' : '🤍') + ' 想要<span class="n">' + (n ? n : '') + '</span>';
+});
+}
+function openViewer(id){
+var it = (BOOK.items || []).filter(function(x){ return x.id === id; })[0];
+if(!it) return;
+var src = fullUrl(it);
+$('viewerImg').src = src || '';
+$('viewerImg').style.visibility = src ? '' : 'hidden';
+var on = !!MINE[id], n = HEARTS[id] || 0, cn = charName(it.c);
+$('viewerPanel').innerHTML = '<b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '')
++ (cn ? '<span class="jp">角色：' + esc(cn) + '</span>' : '') + priceHTML(it)
++ (it.note ? '<p class="note">' + esc(it.note) + '</p>' : '')
++ '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 想要<span class="n">' + (n ? n : '') + '</span></button>'
++ '<button type="button" class="ask" data-ask="' + esc(it.id) + '">💬 問問</button></div>';
+$('viewer').classList.add('is-open');
+}
+function closeViewer(){ $('viewer').classList.remove('is-open'); $('viewerImg').src = ''; }
+// ---------- 按愛心 ----------
+async function toggleHeart(id){
+if(BUSY[id]) return;
+if(LOGIN_STATE === 'out'){
+if(confirm('按愛心要先用 LINE 登入，我們才知道是誰想要喔 ♡\n要現在登入嗎？')){ try{ liff.login({ redirectUri: location.href }); }catch(e){ toast('請從 LINE 打開圖鑑'); } }
+return;
+}
+if(LOGIN_STATE !== 'in'){ toast(LOGIN_STATE === 'pending' ? '登入中，請稍等一下再按' : '請從 LINE 打開圖鑑才能按愛心'); return; }
+var on = !MINE[id];
+BUSY[id] = true;
+// 先在畫面上變化（比較順），失敗再改回來
+var oldN = HEARTS[id] || 0;
+if(on) MINE[id] = 1; else delete MINE[id];
+HEARTS[id] = Math.max(0, oldN + (on ? 1 : -1));
+refreshCard(id);
+try{
+var r = await api('catalog-heart', { bookId: BOOK.id, itemId: id, on: on });
+if(typeof r.count === 'number') HEARTS[id] = r.count;
+refreshCard(id);
+if(on) toast('❤️ 收到！熱門款會優先開放喊單');
+var nMine = Object.keys(MINE).length;
+$('mineBtn').textContent = '❤️ 我按過的' + (nMine ? '（' + nMine + '）' : '');
+}catch(e){
+if(on) delete MINE[id]; else MINE[id] = 1;
+HEARTS[id] = oldN;
+refreshCard(id);
+toast('沒有成功：' + e.message);
+}
+BUSY[id] = false;
+}
+function askAbout(id){
+var it = (BOOK.items || []).filter(function(x){ return x.id === id; })[0];
+if(!it) return;
+var msg = '我想問【' + BOOK.title + '】' + it.name + (it.jp ? '（' + it.jp + '）' : '');
+var url = 'https://line.me/R/oaMessage/' + encodeURIComponent(OA_ID) + '/?' + encodeURIComponent(msg);
+try{ if(window.liff && liff.isInClient && liff.isInClient()){ liff.openWindow({ url: url, external: false }); return; } }catch(e){}
+location.href = url;
+}
+// ---------- 開始 ----------
+async function loadBook(){
+var idx = await getJson('catalog/index.json?t=' + Date.now());
+var meta = (idx.books || []).filter(function(b){ return b.id === BOOK_ID; })[0];
+if(!meta) throw new Error('找不到這本圖鑑');
+var book = await fetch(CDN + 'catalog/book-' + BOOK_ID + '.json?v=' + meta.ver).then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+return book;
+}
+async function loadHearts(){
+try{ HEARTS = await getJson('catalog/hearts-' + BOOK_ID + '.json?t=' + Date.now()) || {}; }catch(e){ HEARTS = {}; }
+}
+async function initLogin(){
+try{
+await liff.init({ liffId: LIFF_ID });
+if(!liff.isLoggedIn()){ LOGIN_STATE = 'out'; return; }
+ID_TOKEN = liff.getIDToken() || '';
+if(!ID_TOKEN){ LOGIN_STATE = 'out'; return; }
+LOGIN_STATE = 'in';
+try{
+var r = await api('catalog-my-hearts', { bookId: BOOK_ID });
+MINE = {}; (r.ids || []).forEach(function(x){ MINE[x] = 1; });
+}catch(e){}
+}catch(e){ LOGIN_STATE = 'fail'; }
+}
+async function start(){
+if(!BOOK_ID){ $('loadingText').textContent = '連結不完整，請重新點一次圖鑑連結'; return; }
+var loginP = initLogin();
+try{
+var res = await Promise.all([loadBook(), loadHearts()]);
+BOOK = res[0];
+}catch(e){
+$('loadingText').textContent = e.message === '找不到這本圖鑑' ? '找不到這本圖鑑，可能已經結束囉' : '圖鑑讀取失敗，請關掉重新打開（' + e.message + '）';
+$('loading').querySelector('.spin').style.display = 'none';
+return;
+}
+if(BOOK.hidden){
+$('loadingText').innerHTML = '這本圖鑑已經結束囉 ♡<br><a href="https://liff.line.me/' + LIFF_ID + '" style="color:#E0335F;font-weight:700;">逛逛正在開放喊單的商品 ›</a>';
+$('loading').querySelector('.spin').style.display = 'none';
+return;
+}
+if(CHAR && !(BOOK.chars || []).some(function(c){ return c.k === CHAR; })) CHAR = '';
+document.title = '❤️ ' + (CHAR ? charName(CHAR) + '｜' : '') + BOOK.title + '｜四郎玩具箱';
+$('bookTitle').textContent = BOOK.title;
+$('bookSub').textContent = (BOOK.sub ? BOOK.sub + '\n' : '') + '共 ' + BOOK.items.length + ' 款';
+renderChips(); buildList();
+$('loading').style.display = 'none'; $('app').style.display = '';
+await loginP;
+buildList();
+}
+document.addEventListener('click', function(e){
+var t = e.target.closest ? e.target : null; if(!t) return;
+var h = t.closest('[data-heart]'); if(h){ toggleHeart(h.getAttribute('data-heart')); return; }
+var a = t.closest('[data-ask]'); if(a){ askAbout(a.getAttribute('data-ask')); return; }
+var o = t.closest('[data-open]'); if(o){ openViewer(o.getAttribute('data-open')); return; }
+var c = t.closest('[data-c]'); if(c && c.classList.contains('chip')){ CHAR = c.getAttribute('data-c'); renderChips(); buildList(); var bar = document.querySelector('.bar'); if(window.scrollY > bar.offsetTop) window.scrollTo({ top: bar.offsetTop }); return; }
+});
+$('sortBtn').addEventListener('click', function(){ SORT = SORT === 'hot' ? 'default' : 'hot'; buildList(); });
+$('mineBtn').addEventListener('click', function(){ ONLY_MINE = !ONLY_MINE; buildList(); });
+$('viewerClose').addEventListener('click', closeViewer);
+$('viewer').addEventListener('click', function(e){ if(e.target === $('viewer') || e.target.classList.contains('img')) closeViewer(); });
+if('IntersectionObserver' in window){
+new IntersectionObserver(function(es){ if(es[0].isIntersecting) showMore(); }, { rootMargin:'900px' }).observe($('more'));
+}else{ window.addEventListener('scroll', function(){ if(window.innerHeight + window.scrollY > document.body.offsetHeight - 900) showMore(); }); }
+start();
+</script>
+</body>
+</html>
