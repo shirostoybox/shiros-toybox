@@ -90,6 +90,7 @@ button{ font-family:inherit; }
 <div class="tools">
 <button type="button" class="tool" id="sortBtn">🆕 預設順序</button>
 <button type="button" class="tool" id="mineBtn">❤️ 我按過的</button>
+<button type="button" class="tool" id="booksBtn" style="display:none;">📚 其他圖鑑</button>
 </div>
 </div>
 <div class="grid" id="grid"></div>
@@ -101,6 +102,12 @@ button{ font-family:inherit; }
 <div class="top"><button type="button" class="x" id="viewerClose" aria-label="關閉">✕</button></div>
 <div class="img"><img id="viewerImg" alt=""></div>
 <div class="panel" id="viewerPanel"></div>
+</div>
+<div class="viewer" id="booksSheet" style="justify-content:flex-end;">
+<div class="panel" style="max-height:80vh;overflow:auto;">
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;"><b style="font-size:17px;">📚 選物圖鑑</b><button type="button" class="ask" id="booksClose">關閉</button></div>
+<div id="booksList"></div>
+</div>
 </div>
 <div class="toast" id="toast"></div>
 <script>
@@ -116,7 +123,7 @@ var MEMBER_API_URL = SUPABASE_URL + '/functions/v1/member-api';
 var Q = new URLSearchParams(location.search);
 var BOOK_ID = String(Q.get('b') || '').replace(/[^a-z0-9]/g, '').slice(0, 24);
 var BOOK = null, HEARTS = {}, MINE = {}, CHAR = String(Q.get('c') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
-var ROLE = '', SORT = 'default', ONLY_MINE = false, ID_TOKEN = '', LOGIN_STATE = 'pending', LIST = [], SHOWN = 0, PAGE = 40, BUSY = {};
+var BOOKS_ALL = [], ROLE = '', SORT = 'default', ONLY_MINE = false, ID_TOKEN = '', LOGIN_STATE = 'pending', LIST = [], SHOWN = 0, PAGE = 40, BUSY = {};
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function $(id){ return document.getElementById(id); }
 function toast(t){ var el = $('toast'); el.textContent = t; el.classList.add('is-on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove('is-on'); }, 1800); }
@@ -261,9 +268,20 @@ var url = 'https://line.me/R/oaMessage/' + encodeURIComponent(OA_ID) + '/?' + en
 try{ if(window.liff && liff.isInClient && liff.isInClient()){ liff.openWindow({ url: url, external: false }); return; } }catch(e){}
 location.href = url;
 }
+// ---------- 📚 其他圖鑑（目錄放在 Cloudflare，不用 Supabase 流量） ----------
+function booksListHTML(){
+return BOOKS_ALL.map(function(b){
+var on = BOOK && b.id === BOOK.id;
+return '<a href="/catalog.html?b=' + encodeURIComponent(b.id) + '" style="display:flex;gap:12px;align-items:center;padding:10px;margin-bottom:10px;border-radius:16px;border:1.5px solid ' + (on ? '#FFC2D3' : 'var(--line)') + ';background:' + (on ? 'var(--pink-soft)' : '#fff') + ';text-decoration:none;color:var(--text);">'
++ (b.thumb ? '<img src="' + esc(CDN + b.thumb) + '" alt="" style="width:64px;height:64px;border-radius:12px;object-fit:contain;background:#fff;flex:0 0 auto;">' : '<span style="width:64px;height:64px;border-radius:12px;background:#F1EEF0;flex:0 0 auto;"></span>')
++ '<span style="flex:1;min-width:0;"><b style="display:block;font-size:15px;">' + esc(b.title) + '</b><small style="color:var(--muted);">' + (b.count || 0) + ' 款' + (on ? '・正在看' : '') + '</small></span><span style="color:var(--muted);font-size:18px;">›</span></a>';
+}).join('') || '<p style="color:var(--muted);">目前沒有其他圖鑑</p>';
+}
+function openBooks(){ $('booksList').innerHTML = booksListHTML(); $('booksSheet').classList.add('is-open'); }
 // ---------- 開始 ----------
 async function loadBook(){
 var idx = await getJson('catalog/index.json?t=' + Date.now());
+BOOKS_ALL = (idx.books || []).filter(function(b){ return !b.hidden; });
 var meta = (idx.books || []).filter(function(b){ return b.id === BOOK_ID; })[0];
 if(!meta) throw new Error('找不到這本圖鑑');
 var book = await fetch(CDN + 'catalog/book-' + BOOK_ID + '.json?v=' + meta.ver).then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
@@ -286,7 +304,15 @@ MINE = {}; (r.ids || []).forEach(function(x){ MINE[x] = 1; });
 }catch(e){ LOGIN_STATE = 'fail'; }
 }
 async function start(){
-if(!BOOK_ID){ $('loadingText').textContent = '連結不完整，請重新點一次圖鑑連結'; return; }
+if(!BOOK_ID){
+try{
+var idx0 = await getJson('catalog/index.json?t=' + Date.now());
+BOOKS_ALL = (idx0.books || []).filter(function(b){ return !b.hidden; });
+if(BOOKS_ALL.length === 1){ location.replace('/catalog.html?b=' + encodeURIComponent(BOOKS_ALL[0].id)); return; }
+$('loading').style.display = 'none'; openBooks(); $('booksClose').style.display = 'none';
+}catch(e){ $('loadingText').textContent = '圖鑑讀取失敗，請關掉重新打開'; }
+return;
+}
 var loginP = initLogin();
 try{
 var res = await Promise.all([loadBook(), loadHearts()]);
@@ -307,6 +333,7 @@ document.title = '❤️ ' + (ROLE ? roleName(ROLE) + '｜' : CHAR ? charName(CH
 $('bookTitle').textContent = BOOK.title;
 $('bookSub').textContent = (BOOK.sub ? BOOK.sub + '\n' : '') + '共 ' + BOOK.items.length + ' 款';
 renderChips(); buildList();
+$('booksBtn').style.display = BOOKS_ALL.filter(function(b){ return b.id !== BOOK.id; }).length ? '' : 'none';
 $('loading').style.display = 'none'; $('app').style.display = '';
 await loginP;
 buildList();
@@ -322,6 +349,9 @@ var c = t.closest('[data-c]'); if(c && c.classList.contains('chip')){ CHAR = c.g
 $('sortBtn').addEventListener('click', function(){ SORT = SORT === 'hot' ? 'default' : 'hot'; buildList(); });
 $('mineBtn').addEventListener('click', function(){ ONLY_MINE = !ONLY_MINE; buildList(); });
 $('viewerClose').addEventListener('click', closeViewer);
+$('booksBtn').addEventListener('click', openBooks);
+$('booksClose').addEventListener('click', function(){ $('booksSheet').classList.remove('is-open'); });
+$('booksSheet').addEventListener('click', function(e){ if(e.target === this && BOOK) this.classList.remove('is-open'); });
 $('viewer').addEventListener('click', function(e){ if(e.target === $('viewer') || e.target.classList.contains('img')) closeViewer(); });
 if('IntersectionObserver' in window){
 new IntersectionObserver(function(es){ if(es[0].isIntersecting) showMore(); }, { rootMargin:'900px' }).observe($('more'));
