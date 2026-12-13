@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261213-1930';
+var APP_VERSION = '20261213-2000';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2452,12 +2452,15 @@ adminProfitSelf = !!data.profitSelf;
 try{ localStorage.setItem('admin_hint', '1'); }catch(e){}
 if(PRODUCTS_SKIP_CLOSED) await loadProducts();
 showView('admin');
-await renderAdminShell();
+var catImp = takeCatalogImport();
+if(catImp){ PENDING_CATALOG_IMPORT = catImp; adminImportOpen = true; }
+await renderAdminShell(catImp ? (catImp.mode === 'live' ? 'live' : 'products') : '');
+if(catImp) showToast('❤️ 從圖鑑帶來 ' + catImp.n + ' 款，選好上架到哪裡再按預覽');
 } else {
 showToast('沒有權限');
 }
 }
-async function renderAdminShell(){
+async function renderAdminShell(startTab){
 var el = document.getElementById('adminView');
 el.innerHTML = '<div class="sub-page-header"><button class="back-btn" data-back="home">‹ 返回</button><h2>後台</h2><span style="margin-left:auto;font-size:11px;color:var(--muted);">版本 '+APP_VERSION+'</span></div>'
 + '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 12px;">'
@@ -2483,6 +2486,9 @@ var tab = this.getAttribute('data-tab');
 if(tab === 'orders'){ loadAdminGroups(); } else if(tab === 'products'){ loadAdminProducts('regular'); } else if(tab === 'inventory'){ loadAdminInventory(); } else if(tab === 'live'){ loadAdminProducts('live'); } else if(tab === 'settings'){ loadAdminSettings(); } else if(tab === 'logs'){ loadAdminLogs(); } else if(tab === 'profit'){ pfKey = null; loadAdminProfit(); } else if(tab === 'myprofit'){ loadMyProfit(); } else if(tab === 'stats'){ loadAdminStats(); } else { loadAdminMembers(); }
 });
 }
+// 從圖鑑「🚀 上架」過來：直接打開限時連線／商品分頁，不先抓訂單
+var startBtn = startTab ? el.querySelector('.admin-tab-btn[data-tab="' + startTab + '"]') : null;
+if(startBtn){ startBtn.click(); return; }
 await loadAdminGroups();
 }
 // ---------- 後台訂單：客人訂單（可收合＋快速篩選）／採購清單 ----------
@@ -8843,13 +8849,26 @@ return LIVE_ZONES.length ? LIVE_ZONES[0].id : '';
 var GACHA_PRICES = { 200:[80,110], 300:[100,130], 330:[110,140], 400:[130,160], 440:[145,170], 500:[160,180], 550:[175,195], 600:[185,205], 700:[210,230], 800:[240,260], 1000:[290,310], 1200:[345,365], 1500:[420,440] };
 var adminImportOpen = false;
 var adminImportItems = null;
+// ❤️ 選物圖鑑按「🚀 上架」帶過來的清單（30 分鐘內有效），自動貼進批次匯入
+var PENDING_CATALOG_IMPORT = null;
+function takeCatalogImport(){
+try{
+var raw = localStorage.getItem('catalogToImport');
+if(!raw) return null;
+localStorage.removeItem('catalogToImport');
+var d = JSON.parse(raw);
+if(d && d.text && Date.now() - Number(d.t || 0) < 30 * 60 * 1000) return d;
+}catch(e){}
+return null;
+}
 var IMPORT_SAMPLE = '[\n  {\n    "name": "飛天小女警 PREMIUM DASH 扭蛋",\n    "jpy": 400,\n    "options": ["💗 花花", "🩵 泡泡", "💚 毛毛", "💜 魔人啾啾"],\n    "cover": "https://…/cover.jpg",\n    "photos": { "💗 花花": "https://…/1.jpg", "🩵 泡泡": "https://…/2.jpg" }\n  }\n]';
 function adminImportBoxHTML(isLiveMode){
 var zid = adminQuickZoneId ? adminQuickZoneId() : '';
 return '<div class="imp-box">'
 + '<button type="button" id="impToggle" class="imp-head"><span><b>📥 批次匯入商品</b><small>扭蛋、一般商品都可以・貼上 Claude 整理好的清單</small></span><span class="imp-open">'+(adminImportOpen?'收起':'展開')+'</span></button>'
 + '<div id="impBody" style="display:'+(adminImportOpen?'block':'none')+';margin-top:10px;">'
-+ '<textarea id="impText" class="gate-input" rows="7" placeholder="'+escAttr(IMPORT_SAMPLE)+'" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;resize:vertical;"></textarea>'
++ (PENDING_CATALOG_IMPORT ? '<p style="margin:0 0 8px;padding:10px 12px;border-radius:12px;background:#FFF0F4;color:#9D174D;font-size:13px;font-weight:700;line-height:1.6;">❤️ 從選物圖鑑帶來 '+PENDING_CATALOG_IMPORT.n+' 款，已經貼好了。<br>選好下面「上架到哪裡」，再按「預覽」。</p>' : '')
++ '<textarea id="impText" class="gate-input" rows="7" placeholder="'+escAttr(IMPORT_SAMPLE)+'" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;resize:vertical;">'+(PENDING_CATALOG_IMPORT ? escHtml(PENDING_CATALOG_IMPORT.text) : '')+'</textarea>'
 + (isLiveMode && LIVE_ZONES.length
 ? '<select class="gate-input" id="impZone">'+LIVE_ZONES.map(function(z){ return '<option value="'+escAttr(z.id)+'"'+(z.id===zid?' selected':'')+'>上架到：'+escHtml((z.name||'限時連線專區')+(z.note?'｜'+z.note:''))+'</option>'; }).join('')+'</select>'
 : '<select class="gate-input" id="impStock"><option value="in">現貨</option><option value="preorder">預購連線</option></select>')
@@ -9283,6 +9302,7 @@ if(t.closest('#impMultOn').checked){ var mi = document.getElementById('impMult')
 return;
 }
 if(t.closest('#impPreview')){
+PENDING_CATALOG_IMPORT = null;
 var mOn = document.getElementById('impMultOn');
 IMPORT_MULT = '';
 if(mOn && mOn.checked){
