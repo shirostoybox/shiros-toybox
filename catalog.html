@@ -49,6 +49,7 @@ button{ font-family:inherit; }
 .heart.is-on{ background:var(--pink); border-color:var(--pink); color:#fff; }
 .heart .n{ font-weight:700; }
 .ask{ flex:0 0 auto; border:1.5px solid var(--line); background:#fff; color:var(--text); border-radius:999px; padding:8px 11px; font-size:13px; font-weight:700; }
+.ask.is-locked{ color:#B4B8C3; background:#F7F6F8; }
 .more{ height:1px; }
 .empty{ padding:50px 20px; text-align:center; color:var(--muted); font-size:14px; line-height:1.8; }
 .loading{ position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; background:var(--paper); z-index:50; font-size:14px; color:var(--muted); }
@@ -81,7 +82,7 @@ button{ font-family:inherit; }
 <small>❤️ 四郎玩具箱・選物圖鑑</small>
 <h1 id="bookTitle"></h1>
 <p id="bookSub"></p>
-<div class="tip">看到喜歡的按 <b>❤️ 想要</b>，按的人越多越會優先開放喊單；想問尺寸、細節按 <b>💬 問問</b> 直接私訊我們 ♡</div>
+<div class="tip">看到喜歡的按 <b>❤️ 想要</b>，按的人越多越會優先開放喊單；想問價格按 <b>💬 問問</b> 直接私訊我們 ♡</div>
 </div>
 <div class="bar">
 <div class="chips" id="chips"></div>
@@ -122,10 +123,8 @@ function fmt(n){ return Number(n || 0).toLocaleString('en-US'); }
 function thumbUrl(it){ return it.v ? CDN + 'catalog/img/' + BOOK.id + '/' + it.id + '-s.jpg?v=' + it.v : ''; }
 function fullUrl(it){ return it.v ? CDN + 'catalog/img/' + BOOK.id + '/' + it.id + '.jpg?v=' + it.v : ''; }
 function charName(k){ var c = (BOOK.chars || []).filter(function(x){ return x.k === k; })[0]; return c ? c.name : ''; }
-function priceHTML(it){
-if(!it.price && !it.jpy) return '';
-return '<span class="pr">' + (it.price ? '約 NT$' + fmt(it.price) : '') + (it.jpy ? '<small>¥' + fmt(it.jpy) + '</small>' : '') + '</span>';
-}
+// 客人頁不顯示價格（日幣、台幣都不顯示）
+function priceHTML(it){ return ''; }
 async function getJson(path){
 var r = await fetch(CDN + path, { cache:'no-store' });
 if(!r.ok) throw new Error('HTTP ' + r.status);
@@ -179,7 +178,7 @@ return '<div class="card" data-id="' + esc(it.id) + '">'
 + '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
 + '<div class="info" data-open="' + esc(it.id) + '"><b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '') + priceHTML(it) + '</div>'
 + '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 想要<span class="n">' + (n ? n : '') + '</span></button>'
-+ '<button type="button" class="ask" data-ask="' + esc(it.id) + '">💬 問問</button></div>'
++ '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>'
 + '</div>';
 }
 function showMore(){
@@ -196,6 +195,7 @@ var on = !!MINE[id], n = HEARTS[id] || 0;
 b.classList.toggle('is-on', on);
 b.innerHTML = (on ? '❤️' : '🤍') + ' 想要<span class="n">' + (n ? n : '') + '</span>';
 });
+document.querySelectorAll('[data-ask="' + id + '"]').forEach(function(a){ a.classList.toggle('is-locked', !MINE[id]); });
 }
 function openViewer(id){
 var it = (BOOK.items || []).filter(function(x){ return x.id === id; })[0];
@@ -208,7 +208,7 @@ $('viewerPanel').innerHTML = '<b>' + esc(it.name) + '</b>' + (it.jp ? '<span cla
 + (cn ? '<span class="jp">角色：' + esc(cn) + '</span>' : '') + priceHTML(it)
 + (it.note ? '<p class="note">' + esc(it.note) + '</p>' : '')
 + '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 想要<span class="n">' + (n ? n : '') + '</span></button>'
-+ '<button type="button" class="ask" data-ask="' + esc(it.id) + '">💬 問問</button></div>';
++ '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>';
 $('viewer').classList.add('is-open');
 }
 function closeViewer(){ $('viewer').classList.remove('is-open'); $('viewerImg').src = ''; }
@@ -245,7 +245,9 @@ BUSY[id] = false;
 function askAbout(id){
 var it = (BOOK.items || []).filter(function(x){ return x.id === id; })[0];
 if(!it) return;
-var msg = '我想問【' + BOOK.title + '】' + it.name + (it.jp ? '（' + it.jp + '）' : '');
+// 要先按 ❤️ 想要，才能問價格
+if(!MINE[id]){ toast('先按 ❤️ 想要，才能問價格喔'); return; }
+var msg = '我想問價格【' + BOOK.title + '】' + it.name + (it.jp ? '（' + it.jp + '）' : '');
 var url = 'https://line.me/R/oaMessage/' + encodeURIComponent(OA_ID) + '/?' + encodeURIComponent(msg);
 try{ if(window.liff && liff.isInClient && liff.isInClient()){ liff.openWindow({ url: url, external: false }); return; } }catch(e){}
 location.href = url;
