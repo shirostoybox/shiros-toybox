@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261213-1500';
+var APP_VERSION = '20261213-1930';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2212,6 +2212,17 @@ showError('LIFF初始化失敗，請確認網址設定是否正確（' + (e && e
 return;
 }
 rememberFromGroup();
+// 💗 選物圖鑑：直接轉到獨立的圖鑑頁（不讀商品清單，不用 Supabase 流量）
+try{
+var cgq = new URLSearchParams(window.location.search), cgv = cgq.get('view');
+if(cgv === 'catalog' || cgv === 'catalogadmin'){
+try{ localStorage.removeItem('pendingDeepLink'); }catch(e2){}
+var cgp = new URLSearchParams();
+['b','c'].forEach(function(k){ if(cgq.get(k)) cgp.set(k, cgq.get(k)); });
+window.location.replace((cgv === 'catalog' ? '/catalog.html' : '/catalog-admin.html') + (cgp.toString() ? '?' + cgp.toString() : ''));
+return;
+}
+}catch(e){}
 resetForTest();
 if(!liff.isLoggedIn()){
 hideLoading();
@@ -8214,7 +8225,7 @@ say('中途停止：' + e.message + '\n已完成 ' + copied + ' 張，再按一�
 async function loadAdminSettings(){
 var listEl = document.getElementById('adminTabContent');
 if(!listEl) return;
-listEl.innerHTML = (adminRole === 'owner' ? r2SyncCardHTML() : '') + adminSiteSettingsHTML();
+listEl.innerHTML = (adminRole === 'owner' ? '<a href="/catalog-admin.html" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;padding:14px 16px;border-radius:18px;background:linear-gradient(135deg,#FFF0F4,#FFE4EC);border:1.5px solid #FFC2D3;text-decoration:none;color:#9D174D;"><span><b style="font-size:15px;">❤️ 選物圖鑑管理</b><br><small style="font-size:12px;color:#BE185D;">整個系列放成圖鑑，客人看圖按愛心（幾乎不用 Supabase 流量）</small></span><span style="font-size:20px;">›</span></a>' + r2SyncCardHTML() : '') + adminSiteSettingsHTML();
 bindR2Sync(listEl);
 var saveTripBtn = document.getElementById('adminSaveNextTrip');
 if(saveTripBtn){ saveTripBtn.addEventListener('click', handleAdminSaveNextTrip); }
