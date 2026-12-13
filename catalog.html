@@ -86,6 +86,7 @@ button{ font-family:inherit; }
 </div>
 <div class="bar">
 <div class="chips" id="chips"></div>
+<div class="chips" id="roleChips" style="margin-top:6px;"></div>
 <div class="tools">
 <button type="button" class="tool" id="sortBtn">🆕 預設順序</button>
 <button type="button" class="tool" id="mineBtn">❤️ 我按過的</button>
@@ -115,13 +116,15 @@ var MEMBER_API_URL = SUPABASE_URL + '/functions/v1/member-api';
 var Q = new URLSearchParams(location.search);
 var BOOK_ID = String(Q.get('b') || '').replace(/[^a-z0-9]/g, '').slice(0, 24);
 var BOOK = null, HEARTS = {}, MINE = {}, CHAR = String(Q.get('c') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
-var SORT = 'default', ONLY_MINE = false, ID_TOKEN = '', LOGIN_STATE = 'pending', LIST = [], SHOWN = 0, PAGE = 40, BUSY = {};
+var ROLE = '', SORT = 'default', ONLY_MINE = false, ID_TOKEN = '', LOGIN_STATE = 'pending', LIST = [], SHOWN = 0, PAGE = 40, BUSY = {};
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function $(id){ return document.getElementById(id); }
 function toast(t){ var el = $('toast'); el.textContent = t; el.classList.add('is-on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove('is-on'); }, 1800); }
 function fmt(n){ return Number(n || 0).toLocaleString('en-US'); }
 function thumbUrl(it){ return it.v ? CDN + 'catalog/img/' + BOOK.id + '/' + it.id + '-s.jpg?v=' + it.v : ''; }
 function fullUrl(it){ return it.v ? CDN + 'catalog/img/' + BOOK.id + '/' + it.id + '.jpg?v=' + it.v : ''; }
+function roleName(k){ var c = (BOOK.roles || []).filter(function(x){ return x.k === k; })[0]; return c ? c.name : ''; }
+function hasRole(it, k){ return !k || (Array.isArray(it.r) && it.r.indexOf(k) !== -1); }
 function charName(k){ var c = (BOOK.chars || []).filter(function(x){ return x.k === k; })[0]; return c ? c.name : ''; }
 // 客人頁不顯示價格（日幣、台幣都不顯示）
 function priceHTML(it){ return ''; }
@@ -152,9 +155,15 @@ html += '<button type="button" class="chip' + (CHAR === c.k ? ' is-on' : '') + '
 });
 $('chips').innerHTML = html;
 var on = $('chips').querySelector('.is-on'); if(on && on.scrollIntoView) try{ on.scrollIntoView({ inline:'center', block:'nearest' }); }catch(e){}
+// 角色（第二排）：一款可以同時是好幾個角色
+var roles = BOOK.roles || [];
+var rc = {}; (BOOK.items || []).forEach(function(it){ (it.r || []).forEach(function(k){ rc[k] = (rc[k] || 0) + 1; }); });
+var rl = roles.filter(function(r){ return rc[r.k]; });
+$('roleChips').style.display = rl.length ? '' : 'none';
+$('roleChips').innerHTML = rl.length ? '<button type="button" class="chip' + (!ROLE ? ' is-on' : '') + '" data-r="">全部角色</button>' + rl.map(function(r){ return '<button type="button" class="chip' + (ROLE === r.k ? ' is-on' : '') + '" data-r="' + esc(r.k) + '">' + esc(r.name) + '<small>' + rc[r.k] + '</small></button>'; }).join('') : '';
 }
 function buildList(){
-var list = (BOOK.items || []).filter(function(it){ return (!CHAR || it.c === CHAR) && (!ONLY_MINE || MINE[it.id]); });
+var list = (BOOK.items || []).filter(function(it){ return (!CHAR || it.c === CHAR) && hasRole(it, ROLE) && (!ONLY_MINE || MINE[it.id]); });
 if(SORT === 'hot'){
 var order = {}; (BOOK.items || []).forEach(function(it, i){ order[it.id] = i; });
 list = list.slice().sort(function(a, b){ return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || order[a.id] - order[b.id]; });
@@ -292,8 +301,9 @@ $('loadingText').innerHTML = '這本圖鑑已經結束囉 ♡<br><a href="https:
 $('loading').querySelector('.spin').style.display = 'none';
 return;
 }
+if(CHAR.charAt(0) === 'r'){ ROLE = (BOOK.roles || []).some(function(c){ return c.k === CHAR; }) ? CHAR : ''; CHAR = ''; }
 if(CHAR && !(BOOK.chars || []).some(function(c){ return c.k === CHAR; })) CHAR = '';
-document.title = '❤️ ' + (CHAR ? charName(CHAR) + '｜' : '') + BOOK.title + '｜四郎玩具箱';
+document.title = '❤️ ' + (ROLE ? roleName(ROLE) + '｜' : CHAR ? charName(CHAR) + '｜' : '') + BOOK.title + '｜四郎玩具箱';
 $('bookTitle').textContent = BOOK.title;
 $('bookSub').textContent = (BOOK.sub ? BOOK.sub + '\n' : '') + '共 ' + BOOK.items.length + ' 款';
 renderChips(); buildList();
@@ -306,6 +316,7 @@ var t = e.target.closest ? e.target : null; if(!t) return;
 var h = t.closest('[data-heart]'); if(h){ toggleHeart(h.getAttribute('data-heart')); return; }
 var a = t.closest('[data-ask]'); if(a){ askAbout(a.getAttribute('data-ask')); return; }
 var o = t.closest('[data-open]'); if(o){ openViewer(o.getAttribute('data-open')); return; }
+var rr = t.closest('[data-r]'); if(rr && rr.classList.contains('chip')){ ROLE = rr.getAttribute('data-r'); renderChips(); buildList(); var bar0 = document.querySelector('.bar'); if(window.scrollY > bar0.offsetTop) window.scrollTo({ top: bar0.offsetTop }); return; }
 var c = t.closest('[data-c]'); if(c && c.classList.contains('chip')){ CHAR = c.getAttribute('data-c'); renderChips(); buildList(); var bar = document.querySelector('.bar'); if(window.scrollY > bar.offsetTop) window.scrollTo({ top: bar.offsetTop }); return; }
 });
 $('sortBtn').addEventListener('click', function(){ SORT = SORT === 'hot' ? 'default' : 'hot'; buildList(); });
