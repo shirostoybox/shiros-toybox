@@ -96,7 +96,7 @@ button{ font-family:inherit; }
 <small>❤️ 四郎玩具箱・選物圖鑑</small>
 <h1 id="bookTitle"></h1>
 <p id="bookSub"></p>
-<div class="tip">看到喜歡的按 <b>❤️ 想要</b>，按的人越多越會優先開放喊單；想問價格按 <b>💬 問問</b> 直接私訊我們 ♡</div>
+<div class="tip">看到喜歡的按 <b>❤️ 收藏</b>，會優先找尋商品＋開放喊單；想問價格按 <b>💬 問問</b> 直接私訊我們 ♡</div>
 <div class="books" id="heroBooks" style="display:none;"><p class="lbl">📚 還有這些圖鑑，點一下切換</p><div class="row" id="heroBooksRow"></div></div>
 </div>
 <div class="bar">
@@ -201,7 +201,7 @@ $('sortBtn').textContent = SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設�
 $('sortBtn').classList.toggle('is-on', SORT === 'hot');
 if(!list.length){
 $('empty').style.display = '';
-$('empty').innerHTML = ONLY_MINE ? '你還沒有按過愛心喔 ♡<br>看到喜歡的按「❤️ 想要」' : '這裡還沒有商品';
+$('empty').innerHTML = ONLY_MINE ? '你還沒有按過愛心喔 ♡<br>看到喜歡的按「❤️ 收藏」' : '這裡還沒有商品';
 }else{ $('empty').style.display = 'none'; }
 showMore();
 }
@@ -210,7 +210,7 @@ var on = !!MINE[it.id], n = HEARTS[it.id] || 0, th = thumbUrl(it), cn = '';
 return '<div class="card" data-id="' + esc(it.id) + '">'
 + '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
 + '<div class="info" data-open="' + esc(it.id) + '"><b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '') + priceHTML(it) + '</div>'
-+ '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 想要<span class="n">' + (n ? n : '') + '</span></button>'
++ '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 收藏<span class="n">' + (n ? n : '') + '</span></button>'
 + '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>'
 + '</div>';
 }
@@ -226,7 +226,7 @@ if(!it) return;
 document.querySelectorAll('[data-heart="' + id + '"]').forEach(function(b){
 var on = !!MINE[id], n = HEARTS[id] || 0;
 b.classList.toggle('is-on', on);
-b.innerHTML = (on ? '❤️' : '🤍') + ' 想要<span class="n">' + (n ? n : '') + '</span>';
+b.innerHTML = (on ? '❤️' : '🤍') + ' 收藏<span class="n">' + (n ? n : '') + '</span>';
 });
 document.querySelectorAll('[data-ask="' + id + '"]').forEach(function(a){ a.classList.toggle('is-locked', !MINE[id]); });
 }
@@ -240,7 +240,7 @@ var on = !!MINE[id], n = HEARTS[id] || 0, cn = charName(it.c);
 $('viewerPanel').innerHTML = '<b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '')
 + priceHTML(it)
 + (it.note ? '<p class="note">' + esc(it.note) + '</p>' : '')
-+ '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 想要<span class="n">' + (n ? n : '') + '</span></button>'
++ '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 收藏<span class="n">' + (n ? n : '') + '</span></button>'
 + '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>';
 $('viewer').classList.add('is-open');
 }
@@ -249,7 +249,7 @@ function closeViewer(){ $('viewer').classList.remove('is-open'); $('viewerImg').
 async function toggleHeart(id){
 if(BUSY[id]) return;
 if(LOGIN_STATE === 'out'){
-if(confirm('按愛心要先用 LINE 登入，我們才知道是誰想要喔 ♡\n要現在登入嗎？')){ try{ liff.login({ redirectUri: location.href }); }catch(e){ toast('請從 LINE 打開圖鑑'); } }
+if(confirm('按愛心要先用 LINE 登入，我們才知道是誰收藏喔 ♡\n要現在登入嗎？')){ try{ liff.login({ redirectUri: location.href }); }catch(e){ toast('請從 LINE 打開圖鑑'); } }
 return;
 }
 if(LOGIN_STATE !== 'in'){ toast(LOGIN_STATE === 'pending' ? '登入中，請稍等一下再按' : '請從 LINE 打開圖鑑才能按愛心'); return; }
@@ -264,7 +264,7 @@ try{
 var r = await api('catalog-heart', { bookId: BOOK.id, itemId: id, on: on });
 if(typeof r.count === 'number') HEARTS[id] = r.count;
 refreshCard(id);
-if(on) toast('❤️ 收到！熱門款會優先開放喊單');
+if(on) toast('❤️ 已收藏！會優先找尋商品＋開放喊單');
 var nMine = Object.keys(MINE).length;
 $('mineBtn').textContent = '❤️ 我按過的' + (nMine ? '（' + nMine + '）' : '');
 }catch(e){
@@ -279,7 +279,7 @@ function askAbout(id){
 var it = (BOOK.items || []).filter(function(x){ return x.id === id; })[0];
 if(!it) return;
 // 要先按 ❤️ 想要，才能問價格
-if(!MINE[id]){ toast('先按 ❤️ 想要，才能問價格喔'); return; }
+if(!MINE[id]){ toast('先按 ❤️ 收藏，才能問價格喔'); return; }
 var msg = '我想問價格【' + BOOK.title + '】' + it.name + (it.jp ? '（' + it.jp + '）' : '');
 var url = 'https://line.me/R/oaMessage/' + encodeURIComponent(OA_ID) + '/?' + encodeURIComponent(msg);
 try{ if(window.liff && liff.isInClient && liff.isInClient()){ liff.openWindow({ url: url, external: false }); return; } }catch(e){}
