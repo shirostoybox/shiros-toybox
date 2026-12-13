@@ -93,7 +93,7 @@ var CDN = 'https://shiro-img.odelia16209.workers.dev/';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
 var MEMBER_API_URL = SUPABASE_URL + '/functions/v1/member-api';
-var ID_TOKEN = '', BOOKS = [], BOOK = null, HEARTS = {}, FILTER = '', SORT = 'default', SEL = {}, WORKING = false;
+var ID_TOKEN = '', BOOKS = [], BOOK = null, HEARTS = {}, FILTER = '', SORT = 'default', SEL = {}, WORKING = false, SEARCH = '';
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function fmt(n){ return Number(n || 0).toLocaleString('en-US'); }
@@ -104,7 +104,11 @@ function fullUrl(it){ return it.v ? CDN + 'catalog/img/' + BOOK.id + '/' + it.id
 function charName(k){ var c = (BOOK.chars || []).filter(function(x){ return x.k === k; })[0]; return c ? c.name : ''; }
 function defRate(){ try{ var v = Number(localStorage.getItem('fixedFxRate')); if(v > 0) return v; }catch(e){} return 0.21; }
 function defMult(){ try{ var v = Number(localStorage.getItem('lastJpyMult')); if(v > 0) return v; }catch(e){} return 1.2; }
-function calcPrice(jpy){ jpy = Number(jpy); var r = Number(BOOK.rate), m = Number(BOOK.mult); return (jpy > 0 && r > 0 && m > 0) ? Math.round(jpy * r * m) : 0; }
+var FIX_RATE = 0.21;   // 匯率固定 0.21
+function itemRate(it){ return Number(it && it.rate) > 0 ? Number(it.rate) : FIX_RATE; }
+function itemMult(it){ return Number(it && it.mult) > 0 ? Number(it.mult) : defMult(); }
+function calcPrice(jpy, rate, mult){ jpy = Number(jpy); rate = Number(rate) || FIX_RATE; mult = Number(mult) || defMult(); return (jpy > 0 && rate > 0 && mult > 0) ? Math.round(jpy * rate * mult) : 0; }
+function itemPrice(it){ return Number(it.price) > 0 ? Number(it.price) : calcPrice(it.jpy, itemRate(it), itemMult(it)); }
 async function api(action, extra, ms){
 var payload = Object.assign({ action:action, idToken:ID_TOKEN }, extra || {});
 var ctrl = new AbortController(); var tm = setTimeout(function(){ ctrl.abort(); }, ms || 45000);
@@ -166,13 +170,39 @@ await api('admin-catalog-upload', { files: [
 ] }, 60000);
 it.v = v;
 }
+// ⬇️ 下載照片：從 Cloudflare 讀（不用 Supabase 流量），用 iPhone 的分享選單「儲存影像」存到相簿
+async function downloadPhotos(items, btn){
+items = items.filter(function(it){ return it.v; });
+if(!items.length){ toast('沒有照片可以下載'); return; }
+var old = btn ? btn.textContent : '';
+if(btn){ btn.disabled = true; btn.textContent = '準備照片中…'; }
+try{
+var files = [];
+for(var i = 0; i < items.length; i++){
+var r = await fetch(fullUrl(items[i]), { cache: 'no-store' });
+if(!r.ok) continue;
+var b = await r.blob();
+var nm = (items[i].name || 'photo').replace(/[\\/:*?"<>|（）()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'photo';
+files.push(new File([b], nm + '.jpg', { type: 'image/jpeg' }));
+}
+if(!files.length) throw new Error('照片讀不到');
+if(navigator.canShare && navigator.canShare({ files: files })){
+try{ await navigator.share({ files: files }); }
+catch(e){ if(e && e.name !== 'AbortError') throw e; }
+}else{
+// 不能用分享選單（例如電腦）：一張一張開新視窗，長按或右鍵存檔
+items.forEach(function(it){ window.open(fullUrl(it), '_blank'); });
+}
+}catch(e){ alert('下載失敗：' + e.message + '\n也可以長按編輯畫面上的大圖，選「儲存到照片」。'); }
+if(btn){ btn.disabled = false; btn.textContent = old; }
+}
 async function saveBook(){
 var r = await api('admin-catalog-save-book', { book: BOOK }, 60000);
 BOOK.ver = r.ver;
 }
 // ---------- 圖鑑列表 ----------
 async function showList(){
-BOOK = null; SEL = {}; FILTER = '';
+BOOK = null; SEL = {}; FILTER = ''; SEARCH = '';
 $('backBtn').style.display = 'none'; $('homeBtn').style.display = ''; $('topTitle').textContent = '❤️ 選物圖鑑管理';
 $('view').innerHTML = '<div class="card"><p class="hint">把一整個系列放成圖鑑：客人看圖按 ❤️、按 💬 私訊問。圖鑑和照片都放在 Cloudflare，打開這一頁、客人來看圖鑑，幾乎都不用 Supabase 流量。</p><button type="button" class="btn btn--pink btn--full" id="newBookBtn">＋ 新增圖鑑</button></div><div class="card books" id="bookList"><p class="hint">讀取中…</p></div>';
 $('newBookBtn').addEventListener('click', newBook);
@@ -204,7 +234,7 @@ if(!(BOOK.rate > 0)) BOOK.rate = defRate();
 if(!(BOOK.mult > 0)) BOOK.mult = defMult();
 HEARTS = (await getJson('catalog/hearts-' + id + '.json')) || {};
 }catch(e){ $('view').innerHTML = '<div class="card"><p class="msg" style="color:var(--bad);">讀取失敗：' + esc(e.message) + '</p></div>'; return; }
-SEL = {}; FILTER = '';
+SEL = {}; FILTER = ''; SEARCH = '';
 renderBook();
 }
 // ---------- 一本圖鑑 ----------
@@ -224,20 +254,18 @@ return '<div class="c"><b>' + esc(c.name) + '<small>' + (counts[c.k] || 0) + ' �
 + '<textarea class="t code" id="impText" placeholder=\'[{ "name":"史努比 和風口金包", "jp":"スヌーピー 和風がま口 (SAKURA Style)", "jpy":1760, "char":"Snoopy", "img":"https://…jpg" }]\'></textarea>'
 + '<button type="button" class="btn btn--full" id="impBtn" style="margin-top:10px;">開始匯入</button><p class="msg" id="impMsg"></p></div>'
 + '<div class="card items"><h2>🛍️ 商品（' + BOOK.items.length + ' 款・❤️ 共 ' + totalHearts + '）</h2>'
++ '<input class="t" id="searchBox" type="search" placeholder="🔍 搜尋：中文、日文名稱、備註都可以" value="' + esc(SEARCH) + '" style="margin-bottom:8px;">'
 + '<div class="chips" id="fChips"></div>'
 + '<div class="row" style="margin-bottom:6px;"><button type="button" class="btn btn--ghost btn--sm" id="sortBtn">' + (SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序') + '</button>'
 + '<button type="button" class="btn btn--ghost btn--sm" id="selAllBtn">☑️ 全選這頁</button>'
 + '<button type="button" class="btn btn--ghost btn--sm" id="recountBtn">🔄 重新計算愛心</button></div>'
 + '<div id="itemList"></div>'
-+ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="copyBtn">📋 複製成上架清單</button><button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button><button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
++ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button><button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button><button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button><button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
 + '<div class="card"><h2>⚙️ 圖鑑設定</h2>'
 + '<label class="f">圖鑑名稱</label><input class="t" id="setTitle" value="' + esc(BOOK.title) + '">'
 + '<label class="f">說明（客人會看到，可以不填）</label><textarea class="t" id="setSub" placeholder="例如：2027 年 1 月 福岡連線可以帶回來">' + esc(BOOK.sub) + '</textarea>'
-+ '<div class="row"><div style="flex:1;"><label class="f">匯率</label><input class="t" id="setRate" inputmode="decimal" value="' + esc(BOOK.rate) + '"></div><div style="flex:1;"><label class="f">倍數</label><input class="t" id="setMult" inputmode="decimal" value="' + esc(BOOK.mult) + '"></div></div>'
-+ '<p class="hint" style="margin-top:6px;">清單沒寫台幣時，用 日幣 × 匯率 × 倍數 算「約 NT$」。</p>'
 + '<label style="display:flex;gap:8px;align-items:center;margin:8px 0 12px;font-size:14px;"><input type="checkbox" id="setHidden"' + (BOOK.hidden ? ' checked' : '') + '> 圖鑑已結束（客人打開會顯示「已經結束囉」）</label>'
 + '<button type="button" class="btn btn--full" id="saveSetBtn">儲存設定</button>'
-+ '<button type="button" class="btn btn--ghost btn--full" id="repriceBtn" style="margin-top:8px;">用這個匯率、倍數重算全部台幣</button>'
 + '<p class="msg" id="setMsg"></p></div>'
 + '<div class="card"><button type="button" class="btn btn--danger btn--full" id="delBookBtn">🗑 刪除整本圖鑑</button></div>';
 renderItems();
@@ -247,18 +275,29 @@ function renderItems(){
 var counts = {}; BOOK.items.forEach(function(it){ counts[it.c] = (counts[it.c] || 0) + 1; });
 $('fChips').innerHTML = '<button type="button" class="chip' + (!FILTER ? ' is-on' : '') + '" data-f="">全部 ' + BOOK.items.length + '</button>'
 + BOOK.chars.filter(function(c){ return counts[c.k]; }).map(function(c){ return '<button type="button" class="chip' + (FILTER === c.k ? ' is-on' : '') + '" data-f="' + esc(c.k) + '">' + esc(c.name) + ' ' + counts[c.k] + '</button>'; }).join('');
-var list = BOOK.items.filter(function(it){ return !FILTER || it.c === FILTER; });
+// 搜尋：中文、日文名稱、說明、備註（空白分開可以打好幾個字，全部都要有）
+var words = SEARCH.toLowerCase().split(/\s+/).filter(Boolean);
+var list = BOOK.items.filter(function(it){
+if(words.length){
+var hay = [it.name, it.jp, it.note, it.anote, charName(it.c), it.jpy ? String(it.jpy) : ''].join(' ').toLowerCase();
+return words.every(function(w){ return hay.indexOf(w) !== -1; });
+}
+return !FILTER || it.c === FILTER;
+});
 if(SORT === 'hot'){ var ord = {}; BOOK.items.forEach(function(it, i){ ord[it.id] = i; }); list = list.slice().sort(function(a, b){ return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || ord[a.id] - ord[b.id]; }); }
-$('itemList').innerHTML = list.length ? list.map(function(it){
+var hit = SEARCH ? '<p class="hint" style="margin:0 0 4px;">找到 ' + list.length + ' 款（搜尋時會找整本，不分分頁）</p>' : '';
+$('itemList').innerHTML = hit + (list.length ? list.map(function(it){
 var th = thumbUrl(it), n = HEARTS[it.id] || 0;
 return '<div class="it"><input type="checkbox" data-sel="' + esc(it.id) + '"' + (SEL[it.id] ? ' checked' : '') + '>'
 + (th ? '<img src="' + esc(th) + '" alt="" loading="lazy">' : '<span class="ph">沒有照片</span>')
-+ '<div class="tx"><b>' + esc(it.name) + '</b><small>' + esc(charName(it.c) || '（沒有角色）') + (it.price ? '・約 NT$' + fmt(it.price) : '') + (it.jpy ? '・¥' + fmt(it.jpy) : '') + '</small>' + (it.jp ? '<small>' + esc(it.jp) + '</small>' : '') + '</div>'
-+ '<button type="button" class="hn" data-users="' + esc(it.id) + '">❤️ ' + n + '</button>'
-+ '<button type="button" class="ed" data-edit="' + esc(it.id) + '">✏️</button></div>';
-}).join('') : '<p class="hint" style="margin:6px 0 0;">還沒有商品，用上面的「匯入商品」加進來。</p>';
++ '<div class="tx"><b>' + esc(it.name) + '</b><small>' + esc(charName(it.c) || '（沒有角色）') + (it.jpy ? '・¥' + fmt(it.jpy) : '') + (itemPrice(it) ? '・NT$' + fmt(itemPrice(it)) + '（×' + itemMult(it) + '）' : '') + '</small>' + (it.anote ? '<small style="color:#3730A3;">🔒 ' + esc(it.anote.split('\n')[0]).slice(0, 40) + '</small>' : '') + (it.listed ? '<small style="color:var(--ok);font-weight:700;">🚀 已送去上架 ' + mdStr(it.listed) + '</small>' : '') + '</div>'
++ '<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;"><div style="display:flex;gap:6px;"><button type="button" class="hn" data-users="' + esc(it.id) + '">❤️ ' + n + '</button>'
++ '<button type="button" class="ed" data-edit="' + esc(it.id) + '">✏️</button></div>'
++ (n > 0 ? '<button type="button" class="btn btn--pink btn--sm" data-launch="' + esc(it.id) + '">🚀 上架</button>' : '') + '</div></div>';
+}).join('') : '<p class="hint" style="margin:6px 0 0;">' + (SEARCH ? '找不到符合的商品' : '還沒有商品，用上面的「匯入商品」加進來。') + '</p>');
 updateSelbar();
 }
+function mdStr(t){ var d = new Date(Number(t)); return (d.getMonth() + 1) + '/' + d.getDate(); }
 function updateSelbar(){
 var n = Object.keys(SEL).length;
 $('selbar').classList.toggle('is-on', n > 0);
@@ -266,23 +305,24 @@ $('selText').textContent = '已勾 ' + n + ' 款';
 }
 function bindBook(){
 $('impBtn').addEventListener('click', runImport);
+$('searchBox').addEventListener('input', function(){ SEARCH = this.value.trim(); renderItems(); });
 $('sortBtn').addEventListener('click', function(){ SORT = SORT === 'hot' ? 'default' : 'hot'; this.textContent = SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序'; renderItems(); });
 $('selAllBtn').addEventListener('click', function(){ BOOK.items.forEach(function(it){ if(!FILTER || it.c === FILTER) SEL[it.id] = 1; }); renderItems(); });
 $('selClearBtn').addEventListener('click', function(){ SEL = {}; renderItems(); });
 $('selDelBtn').addEventListener('click', deleteSelected);
 $('copyBtn').addEventListener('click', copySelected);
+$('launchSelBtn').addEventListener('click', function(){ launchItems(Object.keys(SEL)); });
+$('dlSelBtn').addEventListener('click', function(){
+var items = BOOK.items.filter(function(it){ return SEL[it.id]; });
+if(items.length > 20){ alert('一次最多下載 20 張，請少勾一點'); return; }
+downloadPhotos(items, this);
+});
 $('recountBtn').addEventListener('click', async function(){
 var b = this; b.disabled = true; b.textContent = '計算中…';
 try{ var r = await api('admin-catalog-recount', { bookId: BOOK.id }); HEARTS = r.counts || {}; renderBook(); toast('愛心數已重新計算'); }
 catch(e){ alert('計算失敗：' + e.message); b.disabled = false; b.textContent = '🔄 重新計算愛心'; }
 });
 $('saveSetBtn').addEventListener('click', saveSettings);
-$('repriceBtn').addEventListener('click', async function(){
-if(!readSettings()) return;
-var n = 0; BOOK.items.forEach(function(it){ var p = calcPrice(it.jpy); if(p){ it.price = p; n++; } });
-if(!confirm('用 匯率 ' + BOOK.rate + ' × 倍數 ' + BOOK.mult + ' 重算 ' + n + ' 款有日幣的商品台幣？')) return;
-try{ await saveBook(); renderBook(); toast('已重算 ' + n + ' 款'); }catch(e){ alert('儲存失敗：' + e.message); }
-});
 $('delBookBtn').addEventListener('click', async function(){
 if(!confirm('確定要刪除整本「' + BOOK.title + '」嗎？\n照片、愛心紀錄都會一起刪除，不能復原。')) return;
 if(!confirm('再確認一次：真的要刪除嗎？')) return;
@@ -292,9 +332,7 @@ try{ await api('admin-catalog-delete-book', { bookId: BOOK.id }, 90000); toast('
 function readSettings(){
 var t = $('setTitle').value.trim();
 if(!t){ alert('請填圖鑑名稱'); return false; }
-var r = Number($('setRate').value), m = Number($('setMult').value);
-if(!(r > 0) || !(m > 0)){ alert('匯率和倍數要填大於 0 的數字'); return false; }
-BOOK.title = t.slice(0, 60); BOOK.sub = $('setSub').value.trim().slice(0, 200); BOOK.rate = r; BOOK.mult = m; BOOK.hidden = $('setHidden').checked;
+BOOK.title = t.slice(0, 60); BOOK.sub = $('setSub').value.trim().slice(0, 200); BOOK.hidden = $('setHidden').checked;
 return true;
 }
 async function saveSettings(){
@@ -333,7 +371,8 @@ var ck = charKeyFor(x.char || x.character || x.chara || '');
 var dup = BOOK.items.some(function(it){ return it.name === name && it.c === ck; });
 if(dup){ skipped++; return; }
 var jpy = Math.round(Number(x.jpy) || 0);
-var it = { id: newId('i'), name: name.slice(0, 120), jp: String(x.jp || x.jpName || '').trim().slice(0, 160), note: String(x.note || x.sub || '').trim().slice(0, 300), jpy: jpy, price: Math.round(Number(x.price) || 0) || calcPrice(jpy), c: ck, v: 0 };
+var m0 = Number(x.mult) > 0 ? Number(x.mult) : defMult();
+var it = { id: newId('i'), name: name.slice(0, 120), jp: String(x.jp || x.jpName || '').trim().slice(0, 160), note: String(x.note || x.sub || '').trim().slice(0, 300), anote: String(x.adminNote || x.anote || '').trim().slice(0, 500), jpy: jpy, rate: FIX_RATE, mult: m0, price: Math.round(Number(x.price) || 0) || calcPrice(jpy, FIX_RATE, m0), c: ck, v: 0 };
 it._src = String(x.img || x.image || x.cover || x.photo || '').trim();
 BOOK.items.push(it); added.push(it);
 });
@@ -372,33 +411,61 @@ function openModal(html){ $('modalBox').innerHTML = html; $('modal').classList.a
 function closeModal(){ $('modal').classList.remove('is-open'); }
 function editItem(id){
 var it = BOOK.items.filter(function(x){ return x.id === id; })[0]; if(!it) return;
-var th = thumbUrl(it);
+var th = thumbUrl(it), n = HEARTS[it.id] || 0;
 openModal('<h3>✏️ 編輯</h3>'
-+ (th ? '<img src="' + esc(fullUrl(it)) + '" alt="" style="width:100%;max-height:260px;object-fit:contain;border-radius:14px;background:#F6F4F6;margin:6px 0;">' : '')
-+ '<label class="btn btn--ghost btn--full" style="display:block;text-align:center;margin-top:6px;">📷 換照片<input type="file" accept="image/*" id="edFile" style="display:none;"></label>'
++ (th ? '<img src="' + esc(fullUrl(it)) + '" alt="" style="width:100%;max-height:220px;object-fit:contain;border-radius:14px;background:#F6F4F6;margin:6px 0;">' : '')
++ '<div class="row" style="margin-top:6px;">' + (th ? '<button type="button" class="btn btn--ghost" id="edDl" style="flex:1;">⬇️ 下載照片</button>' : '')
++ '<label class="btn btn--ghost" style="flex:1;display:block;text-align:center;">📷 換照片<input type="file" accept="image/*" id="edFile" style="display:none;"></label></div>'
++ (th ? '<p class="hint" style="margin:6px 0 0;text-align:center;">按「下載照片」後選「儲存影像」；也可以長按上面的大圖存到相簿</p>' : '')
++ '<div style="margin-top:12px;padding:12px;border-radius:16px;background:#F7F5F8;">'
++ '<div class="row"><div style="flex:1;"><label class="f" style="margin-top:0;">日幣</label><input class="t" id="edJpy" inputmode="numeric" value="' + esc(it.jpy || '') + '"></div>'
++ '<div style="flex:1;"><label class="f" style="margin-top:0;">匯率</label><input class="t" id="edRate" inputmode="decimal" value="' + esc(itemRate(it)) + '"></div></div>'
++ '<div class="row"><div style="flex:1;"><label class="f">倍數</label><input class="t" id="edMult" inputmode="decimal" value="' + esc(itemMult(it)) + '"></div>'
++ '<div style="flex:1;"><label class="f">台幣（自動算，可改）</label><input class="t" id="edPrice" inputmode="numeric" value="' + esc(itemPrice(it) || '') + '"></div></div>'
++ '<label class="f">🔒 備註（客人頁面不會顯示，上架時會一起帶過去）</label><textarea class="t" id="edANote" style="min-height:70px;" placeholder="例如：在哪買、要注意的地方">' + esc(it.anote || '') + '</textarea>'
++ '</div>'
 + '<label class="f">名稱（中文）</label><input class="t" id="edName" value="' + esc(it.name) + '">'
 + '<label class="f">日文名稱</label><input class="t" id="edJp" value="' + esc(it.jp) + '">'
-+ '<div class="row"><div style="flex:1;"><label class="f">日幣</label><input class="t" id="edJpy" inputmode="numeric" value="' + esc(it.jpy || '') + '"></div><div style="flex:1;"><label class="f">約台幣</label><input class="t" id="edPrice" inputmode="numeric" value="' + esc(it.price || '') + '"></div></div>'
-+ '<label class="f">角色</label><select class="t" id="edChar"><option value="">（沒有角色）</option>' + BOOK.chars.map(function(c){ return '<option value="' + esc(c.k) + '"' + (c.k === it.c ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '<option value="__new">＋ 新角色…</option></select>'
-+ '<label class="f">補充說明（客人點開會看到）</label><textarea class="t" id="edNote">' + esc(it.note) + '</textarea>'
++ '<label class="f">分頁</label><select class="t" id="edChar"><option value="">（沒有分頁）</option>' + BOOK.chars.map(function(c){ return '<option value="' + esc(c.k) + '"' + (c.k === it.c ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '<option value="__new">＋ 新分頁…</option></select>'
++ '<label class="f">補充說明（客人點開會看到）</label><textarea class="t" id="edNote" style="min-height:70px;">' + esc(it.note) + '</textarea>'
 + '<p class="msg" id="edMsg"></p>'
 + '<div class="row" style="margin-top:10px;"><button type="button" class="btn" id="edSave" style="flex:1;">儲存</button><button type="button" class="btn btn--ghost" id="edCancel">取消</button></div>'
++ (n > 0 ? '<button type="button" class="btn btn--pink btn--full" id="edLaunch" style="margin-top:10px;">🚀 上架這一款（❤️ ' + n + ' 人想要）</button>' : '<p class="hint" style="margin:10px 0 0;text-align:center;">有客人按 ❤️ 之後，這裡會出現「🚀 上架」</p>')
++ (it.listed ? '<p class="hint" style="margin:6px 0 0;text-align:center;color:var(--ok);">🚀 ' + mdStr(it.listed) + ' 送去上架過</p>' : '')
 + '<button type="button" class="btn btn--danger btn--full" id="edDel" style="margin-top:10px;">🗑 刪除這一款</button>');
 $('edCancel').onclick = closeModal;
-$('edJpy').oninput = function(){ var p = calcPrice(this.value); if(p) $('edPrice').value = p; };
+if($('edDl')) $('edDl').onclick = function(){ downloadPhotos([it], this); };
+// 日幣、匯率、倍數一改，台幣自動重算
+function recalc(){ var p = calcPrice($('edJpy').value, $('edRate').value, $('edMult').value); $('edPrice').value = p || ''; }
+$('edJpy').oninput = recalc; $('edRate').oninput = recalc; $('edMult').oninput = recalc;
 $('edFile').onchange = async function(){
 var f = this.files && this.files[0]; if(!f) return;
-$('edMsg').textContent = '照片上傳中…';
+$('edMsg').style.color = 'var(--text)'; $('edMsg').textContent = '照片上傳中…';
 try{ var d = await blobToDataUrl(f); await uploadItemPhoto(it, d); await saveBook(); $('edMsg').style.color = 'var(--ok)'; $('edMsg').textContent = '照片已更換'; renderItems(); }
 catch(e){ $('edMsg').style.color = 'var(--bad)'; $('edMsg').textContent = '照片上傳失敗：' + e.message; }
 };
-$('edSave').onclick = async function(){
-var nm = $('edName').value.trim(); if(!nm){ alert('請填名稱'); return; }
+function readForm(){
+var nm = $('edName').value.trim(); if(!nm){ alert('請填名稱'); return false; }
 var ck = $('edChar').value;
-if(ck === '__new'){ var nn = prompt('新角色名稱'); if(!nn || !nn.trim()) return; ck = charKeyFor(nn); }
-it.name = nm.slice(0, 120); it.jp = $('edJp').value.trim().slice(0, 160); it.jpy = Math.round(Number($('edJpy').value) || 0); it.price = Math.round(Number($('edPrice').value) || 0); it.c = ck; it.note = $('edNote').value.trim().slice(0, 300);
+if(ck === '__new'){ var nn = prompt('新分頁名稱'); if(!nn || !nn.trim()) return false; ck = charKeyFor(nn); }
+var r = Number($('edRate').value), m = Number($('edMult').value);
+if($('edJpy').value && (!(r > 0) || !(m > 0))){ alert('匯率和倍數要填大於 0 的數字'); return false; }
+it.name = nm.slice(0, 120); it.jp = $('edJp').value.trim().slice(0, 160); it.jpy = Math.round(Number($('edJpy').value) || 0);
+it.rate = r > 0 ? r : FIX_RATE; it.mult = m > 0 ? m : defMult(); it.price = Math.round(Number($('edPrice').value) || 0);
+it.c = ck; it.note = $('edNote').value.trim().slice(0, 300); it.anote = $('edANote').value.trim().slice(0, 500);
+try{ if(m > 0) localStorage.setItem('lastJpyMult', String(m)); }catch(e){}
+return true;
+}
+$('edSave').onclick = async function(){
+if(!readForm()) return;
 this.disabled = true; this.textContent = '儲存中…';
 try{ await saveBook(); closeModal(); renderBook(); toast('已儲存'); }catch(e){ alert('儲存失敗：' + e.message); this.disabled = false; this.textContent = '儲存'; }
+};
+if($('edLaunch')) $('edLaunch').onclick = async function(){
+if(!readForm()) return;
+this.disabled = true;
+try{ await saveBook(); }catch(e){ alert('儲存失敗：' + e.message); this.disabled = false; return; }
+launchItems([it.id]);
 };
 $('edDel').onclick = async function(){
 if(!confirm('刪除「' + it.name + '」？')) return;
@@ -423,16 +490,42 @@ if(!confirm('刪除勾選的 ' + ids.length + ' 款？（愛心紀錄會留著�
 await removeItems(ids);
 }
 // 勾選的款式 → 變成後台「批次匯入商品」的清單（照片直接用 Cloudflare 上的）
+function toImportItem(it){
+var o = { type: 'item', name: it.name, sub: it.note || '', category: charName(it.c) || BOOK.title };
+if(it.jpy) o.jpy = it.jpy;
+var p = itemPrice(it); if(p) o.price = p;
+if(it.v) o.cover = fullUrl(it);
+var an = [it.anote || '', '❤️ 圖鑑「' + BOOK.title + '」' + (HEARTS[it.id] || 0) + ' 人想要', it.jp ? '日文：' + it.jp : '', it.jpy ? '¥' + it.jpy + ' × ' + itemRate(it) + ' × ' + itemMult(it) : ''].filter(Boolean).join('\n');
+if(an) o.adminNote = an;
+return o;
+}
+// 🚀 上架：選要上架到哪裡 → 帶著清單打開後台的「批次匯入商品」（已經貼好，選專區按預覽就好）
+function launchItems(ids){
+var items = BOOK.items.filter(function(it){ return ids.indexOf(it.id) !== -1; });
+if(!items.length) return;
+openModal('<h3>🚀 上架 ' + items.length + ' 款</h3><p class="hint">要上架到哪裡？按下去會打開後台的「📥 批次匯入商品」，清單已經貼好，再選好專區、按「預覽」確認價格就可以匯入。</p>'
++ items.slice(0, 6).map(function(it){ return '<p style="margin:0 0 4px;font-size:13px;">・' + esc(it.name) + (it.jpy ? '　¥' + fmt(it.jpy) + ' → NT$' + fmt(itemPrice(it)) : '') + '</p>'; }).join('') + (items.length > 6 ? '<p class="hint">…還有 ' + (items.length - 6) + ' 款</p>' : '')
++ '<button type="button" class="btn btn--pink btn--full" data-launchto="live" style="margin-top:12px;">⚡ 限時連線專區</button>'
++ '<button type="button" class="btn btn--full" data-launchto="regular" style="margin-top:8px;">🛍️ 現貨／預購（商品頁）</button>'
++ '<button type="button" class="btn btn--ghost btn--full" id="lcCancel" style="margin-top:8px;">取消</button>');
+$('lcCancel').onclick = closeModal;
+document.querySelectorAll('[data-launchto]').forEach(function(b){
+b.onclick = async function(){
+var mode = this.getAttribute('data-launchto');
+this.disabled = true; this.textContent = '準備中…';
+var text = JSON.stringify(items.map(toImportItem), null, 2);
+try{ localStorage.setItem('catalogToImport', JSON.stringify({ mode: mode, text: text, n: items.length, t: Date.now() })); }
+catch(e){ alert('手機空間不足，改用「📋 複製」貼到後台'); closeModal(); return; }
+var now = Date.now(); items.forEach(function(it){ it.listed = now; });
+try{ await saveBook(); }catch(e){}
+location.href = '/?view=admin';
+};
+});
+}
 async function copySelected(){
 var items = BOOK.items.filter(function(it){ return SEL[it.id]; });
 if(!items.length) return;
-var out = items.map(function(it){
-var o = { type: 'item', name: it.name, sub: it.note || '', category: charName(it.c) || BOOK.title };
-if(it.jpy) o.jpy = it.jpy;
-if(it.price) o.price = it.price;
-if(it.v) o.cover = fullUrl(it);
-return o;
-});
+var out = items.map(toImportItem);
 var txt = JSON.stringify(out, null, 2);
 var ok = false;
 try{ await navigator.clipboard.writeText(txt); ok = true; }catch(e){}
@@ -528,6 +621,7 @@ var dc = t.closest('[data-delchar]'); if(dc){ deleteChar(dc.getAttribute('data-d
 var f = t.closest('[data-f]'); if(f){ FILTER = f.getAttribute('data-f'); renderItems(); return; }
 var u = t.closest('[data-users]'); if(u){ showUsers(u.getAttribute('data-users')); return; }
 var ed = t.closest('[data-edit]'); if(ed){ editItem(ed.getAttribute('data-edit')); return; }
+var lc = t.closest('[data-launch]'); if(lc){ launchItems([lc.getAttribute('data-launch')]); return; }
 if(t === $('modal')) closeModal();
 });
 document.addEventListener('change', function(e){
