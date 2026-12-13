@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261213-0150';
+var APP_VERSION = '20261213-1430';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -1985,6 +1985,8 @@ try{ if(v) localStorage.setItem('img_cdn', v); else localStorage.removeItem('img
 function cdnFallbackUrl(u){
 u = String(u || '');
 if(IMG_CDN && u.indexOf(IMG_CDN + '/') === 0) return SUPA_IMG_BASE + u.slice(IMG_CDN.length + 1);
+// 反過來：Supabase 讀不到（例如照片已收納到 Cloudflare、或手機還沒讀到設定）→ 改從 Cloudflare 讀
+if(u.indexOf(SUPA_IMG_BASE) === 0) return IMG_CDN_DEFAULT + '/' + u.slice(SUPA_IMG_BASE.length);
 return '';
 }
 document.addEventListener('error', function(e){
@@ -6306,7 +6308,7 @@ THUMB_BUSY = true;
 try{
 var res = await callMemberApi('admin-thumb-list');
 var have = {}; (res.names || []).forEach(function(n){ have[n] = true; });
-var todo = (products || []).filter(function(p){ return p && p.id && !p.is_private && !have[p.id + '-' + (p.image_version || 0) + '.jpg']; });
+var todo = (products || []).filter(function(p){ return p && p.id && !p.is_private && !p.photos_archived && !have[p.id + '-' + (p.image_version || 0) + '.jpg']; });   // 收納到 Cloudflare 的商品小圖在 Cloudflare，不用再產生
 if(!todo.length){ if(manual) showToast('首頁小圖都已經產生好了'); return; }
 if(manual) showToast('開始產生首頁小圖 '+todo.length+' 張…');
 var done = 0, idx = 0;
@@ -8032,6 +8034,59 @@ for(var j=0;j<cbtns.length;j++){ cbtns[j].addEventListener('click', function(){ 
 }
 // ---------- ☁️ 照片同步到 Cloudflare R2（雙保險第 2 階段）----------
 // 只把 Supabase 的商品照片「複製」一份到 R2，不刪除、不改任何東西；客人看照片的地方目前完全不變。
+// 🗄️ 舊商品照片收納：一次 5 件，做完一批再做下一批；失敗的那件會留著，照片不會不見
+function bindPhotoArchive(root){
+var chk = root.querySelector('#arcCheckBtn'), go = root.querySelector('#arcGoBtn'), back = root.querySelector('#arcBackBtn'), msg = root.querySelector('#arcMsg');
+if(!chk || !go || !back || !msg) return;
+function say(t, c){ msg.textContent = t; msg.style.color = c || 'var(--text-dark)'; }
+function mb(b){ return (Math.round(b / 1048576 * 10) / 10) + ' MB'; }
+function lock(on){ chk.disabled = on; go.disabled = on; back.disabled = on; }
+chk.addEventListener('click', async function(){
+lock(true); say('檢查中…');
+try{
+var r = await callMemberApi('admin-archive-photos', { dryRun:true });
+say('可以收納：' + r.eligible + ' 件商品\n已經收納：' + r.archived + ' 件');
+}catch(e){ say('檢查失敗：' + e.message, '#B91C1C'); }
+lock(false);
+});
+go.addEventListener('click', async function(){
+lock(true); say('準備中…');
+try{
+var r = await callMemberApi('admin-archive-photos', { dryRun:true });
+var ids = r.ids || [];
+if(!ids.length){ say('沒有需要收納的商品（已經收納 ' + r.archived + ' 件）', '#166534'); lock(false); return; }
+if(!confirm('要把 ' + ids.length + ' 件商品的照片收進 Cloudflare 嗎？\n\n・商品、喊單紀錄都保留，照片看起來一樣\n・Supabase 那份會刪掉（省空間）\n・之後重新上架會自動搬回來')){ lock(false); say(''); return; }
+var done = 0, files = 0, bytes = 0, failed = [];
+for(var i = 0; i < ids.length; i += 5){
+say('收納中… ' + done + ' / ' + ids.length + ' 件（請不要關掉網站）');
+try{
+var x = await callMemberApi('admin-archive-photos', { productIds: ids.slice(i, i + 5) });
+done += x.done || 0; files += x.files || 0; bytes += x.bytes || 0;
+(x.failed || []).forEach(function(f){ failed.push(f); });
+}catch(e){ ids.slice(i, i + 5).forEach(function(id){ failed.push({ id:id, error:e.message }); }); }
+}
+say('完成：收納 ' + done + ' 件商品、' + files + ' 張照片，Supabase 省下約 ' + mb(bytes) + (failed.length ? '\n⚠️ 有 ' + failed.length + ' 件沒收納（照片都還在），可以再按一次「開始收納」重試' : ''), failed.length ? '#B45309' : '#166534');
+}catch(e){ say('收納失敗：' + e.message, '#B91C1C'); }
+lock(false);
+});
+back.addEventListener('click', async function(){
+lock(true); say('檢查中…');
+try{
+var r = await callMemberApi('admin-restore-photos', { dryRun:true });
+var ids = r.ids || [];
+if(!ids.length){ say('沒有收納中的商品', '#166534'); lock(false); return; }
+if(!confirm('要把 ' + ids.length + ' 件商品的照片全部搬回 Supabase 嗎？（會用掉 Supabase 的空間）')){ lock(false); say(''); return; }
+var done = 0, failed = 0;
+for(var i = 0; i < ids.length; i += 5){
+say('搬回中… ' + done + ' / ' + ids.length + ' 件（請不要關掉網站）');
+try{ var x = await callMemberApi('admin-restore-photos', { productIds: ids.slice(i, i + 5) }); done += x.done || 0; failed += (x.failed || []).length; }
+catch(e){ failed += ids.slice(i, i + 5).length; }
+}
+say('完成：搬回 ' + done + ' 件' + (failed ? '\n⚠️ 有 ' + failed + ' 件沒搬回，可以再按一次' : ''), failed ? '#B45309' : '#166534');
+}catch(e){ say('搬回失敗：' + e.message, '#B91C1C'); }
+lock(false);
+});
+}
 function r2SyncCardHTML(){
 return '<div id="r2SyncCard" style="margin:0 0 16px;padding:14px;border:1px solid var(--line);border-radius:14px;background:#F8FAFF;">'
 + '<p style="margin:0 0 4px;font-size:15px;font-weight:800;">☁️ Cloudflare 照片</p>'
@@ -8053,6 +8108,16 @@ return '<div id="r2SyncCard" style="margin:0 0 16px;padding:14px;border:1px soli
 : '<button type="button" class="btn btn--primary" id="imgCdnOn" style="padding:9px 14px;font-size:13px;">開啟</button>')
 + '</div>'
 + '<p id="imgCdnMsg" style="margin:10px 0 0;font-size:13px;line-height:1.6;white-space:pre-line;"></p>'
++ '</div>'
++ '<div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);">'
++ '<p style="margin:0 0 4px;font-size:14px;font-weight:800;">🗄️ 舊商品照片收納（省 Supabase 空間）</p>'
++ '<p style="margin:0 0 8px;font-size:12.5px;line-height:1.6;color:var(--muted);">把「已關閉專區」和「現貨區隱藏中」商品的照片只留在 Cloudflare，Supabase 那份刪掉。商品和紀錄都保留，看起來完全一樣。之後重新上架、移到開放中的專區、複製、換照片時，系統會自動先把照片搬回 Supabase。</p>'
++ '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
++ '<button type="button" class="btn btn--ghost" id="arcCheckBtn" style="padding:9px 14px;font-size:13px;color:var(--text-dark);border-color:var(--line);">🔍 檢查</button>'
++ '<button type="button" class="btn btn--primary" id="arcGoBtn" style="padding:9px 14px;font-size:13px;">🗄️ 開始收納</button>'
++ '<button type="button" class="btn btn--ghost" id="arcBackBtn" style="padding:9px 14px;font-size:13px;color:var(--text-dark);border-color:var(--line);">↩️ 全部搬回</button>'
++ '</div>'
++ '<p id="arcMsg" style="margin:10px 0 0;font-size:13px;line-height:1.6;white-space:pre-line;"></p>'
 + '</div>'
 + '</div>';
 }
@@ -8103,6 +8168,7 @@ loadAdminSettings();
 var offBtn = root.querySelector('#imgCdnOff');
 if(offBtn) offBtn.addEventListener('click', async function(){
 if(!confirm('要關閉嗎？關閉後照片改回從 Supabase 載入（會算 Supabase 流量）。')) return;
+try{ var arcN = await callMemberApi('admin-restore-photos', { dryRun:true }); if(arcN && arcN.archived > 0){ alert('有 '+arcN.archived+' 件商品的照片只放在 Cloudflare，關閉後會看不到。\n請先按下面「↩️ 全部搬回」，再關閉。'); return; } }catch(e){}
 offBtn.disabled = true;
 try{
 await callMemberApi('admin-update-site-setting', { key: 'img_cdn_on', value: '0' });
@@ -8111,6 +8177,7 @@ showToast('已關閉：照片改回從 Supabase 載入');
 loadAdminSettings();
 }catch(e){ offBtn.disabled = false; cdnSay('關閉失敗：' + e.message, '#B91C1C'); }
 });
+bindPhotoArchive(root);
 var chk = root.querySelector('#r2CheckBtn'), go = root.querySelector('#r2SyncBtn'), msg = root.querySelector('#r2SyncMsg');
 if(!chk || !go || !msg) return;
 function say(t, color){ msg.textContent = t; msg.style.color = color || 'inherit'; }
@@ -9967,6 +10034,7 @@ return '<p class="adm-prod-use">'
 + (oc ? '<span class="u-o">🛒 喊過 '+oc+' 筆</span>' : '<span class="u-n">🛒 沒人喊過</span>')
 + (ic ? (function(){ var lf = prodInvLeft(p.id); return lf > 0 ? '<span class="u-i">📦 剩 '+lf+' 個（共 '+ic+'）</span>' : '<span class="u-n">📦 已分完（'+ic+' 個都分給客人了）</span>'; })() : '')
 + adminShareTagHTML(p)
++ (p.photos_archived ? '<span class="u-n">🗄️ 照片只在 Cloudflare</span>' : '')
 + (adminStockIn[p.id] && !(p.share && p.share.mode === 'shared') ? '<span class="u-w">📒 記過庫存成本：'+escHtml(stockInText(adminStockIn[p.id]).replace(/[「」]/g, ''))+'</span>' : '')
 + (adminNeverOrderedOnly ? '<span class="u-z">'+escHtml(zn ? '專區：'+zn : (p.stock_status==='preorder'?'預購區':(p.stock_status==='in'?'現貨區':'缺貨')))+'</span>' : '')
 + '</p>';
