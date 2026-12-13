@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261213-1430';
+var APP_VERSION = '20261213-1500';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -14995,13 +14995,15 @@ var match = text.match(/APP_VERSION\s*=\s*'([^']+)'/);
 if(match && match[1] !== APP_VERSION){ window.location.reload(); }
 }catch(e){}
 }
-// 省流量：從別的 App 切回網站時，距離上次抓商品不到 2 分鐘就不重抓（拍照、回 LINE 訊息來回切不會一直下載）
-// 超過 2 分鐘才重抓；按儲存、確認、重新打開網站都照樣會立刻抓最新的，不受這個限制
+// 省流量：從別的 App 切回網站時，距離上次抓商品太近就不重抓（拍照、回 LINE 訊息來回切不會一直下載）
+// 客人 2 分鐘；後台帳號 10 分鐘（後台每次抓全部商品比較大，而且你們看最新資料是點分頁、按儲存或確認，那些照樣立刻更新）
+// 重新打開網站、點連結進來，一定會抓最新的，不受這個限制
 var SHOP_RESUME_GAP = 120000;
+var SHOP_RESUME_GAP_ADMIN = 600000;
 document.addEventListener('visibilitychange', function(){
 if(document.visibilityState === 'visible'){
 checkForUpdate();
-if(!LAST_PRODUCTS_LOAD || Date.now() - LAST_PRODUCTS_LOAD >= SHOP_RESUME_GAP){
+if(!LAST_PRODUCTS_LOAD || Date.now() - LAST_PRODUCTS_LOAD >= ((adminRole || isAdminHint()) ? SHOP_RESUME_GAP_ADMIN : SHOP_RESUME_GAP)){
 LAST_PRODUCTS_LOAD = Date.now();
 refreshShop();
 }
