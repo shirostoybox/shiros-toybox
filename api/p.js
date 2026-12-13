@@ -1,4 +1,4 @@
-// 商品分享連結：/p/商品編號　專區分享連結：/z/專區編號　精選商品連結：/s/商品1.商品2…
+// 商品分享連結：/p/商品編號　專區分享連結：/z/專區編號　精選商品連結：/s/商品1.商品2…　選物圖鑑：/g/圖鑑編號/角色
 // LINE、Threads 來讀這個網址時，回傳商品名稱和照片（不放價格）當作預覽；
 // 客人點開後，自動轉到 LINE 裡的四郎玩具箱，並打開這個商品。
 const SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
@@ -241,7 +241,41 @@ async function votePage(req, res) {
   sendPage(res, { title: '💗 角色人氣投票｜四郎玩具箱', desc: '每人可以投 3 個角色，來幫你最愛的角色衝第一名 ♡', image, pageUrl, goUrl, heading: '💗 角色人氣投票' });
 }
 
+// ❤️ 選物圖鑑分享頁：/g/圖鑑編號 或 /g/圖鑑編號/角色
+// 預覽資料全部從 Cloudflare 讀（不用 Supabase），點開後轉到 LINE 裡的圖鑑頁
+async function catalogPage(req, res) {
+  const bookId = String(req.query.book || '').replace(/[^a-z0-9]/g, '').slice(0, 24);
+  const ck = String(req.query.ch || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
+  let title = '❤️ 選物圖鑑｜四郎玩具箱';
+  let image = '';
+  if (bookId) {
+    try {
+      const r = await fetch(CDN_IMG + 'catalog/book-' + bookId + '.json?t=' + Date.now());
+      if (r.ok) {
+        const b = await r.json();
+        const chars = Array.isArray(b.chars) ? b.chars : [];
+        const items = Array.isArray(b.items) ? b.items : [];
+        const ch = ck ? chars.find((c) => c && c.k === ck) : null;
+        const list = ch ? items.filter((it) => it.c === ck) : items;
+        title = '❤️ ' + (ch ? ch.name + '｜' : '') + (b.title || '選物圖鑑') + '｜' + list.length + ' 款';
+        const key = ch ? ck : '_';
+        const cv = b.covers && b.covers[key];
+        if (cv) image = CDN_IMG + 'catalog/cover/' + bookId + (ch ? '-' + ck : '') + '.jpg?v=' + cv;
+        else {
+          const first = list.find((it) => it.v);
+          if (first) image = CDN_IMG + 'catalog/img/' + bookId + '/' + first.id + '.jpg?v=' + first.v;
+        }
+      }
+    } catch (e) { /* 讀不到就用一般的預覽 */ }
+  }
+  const host = (req.headers && req.headers.host) || 'shiros-toybox.vercel.app';
+  const pageUrl = 'https://' + host + '/g/' + bookId + (ck ? '/' + ck : '');
+  const goUrl = 'https://liff.line.me/' + LIFF_ID + '?view=catalog&b=' + bookId + (ck ? '&c=' + ck : '');
+  sendPage(res, { title, desc: '看到喜歡的按愛心 ♡ 熱門款優先開放喊單', image, pageUrl, goUrl, heading: title });
+}
+
 module.exports = async (req, res) => {
+  if (req.query && req.query.book) return catalogPage(req, res);
   if (req.query && req.query.vote) return votePage(req, res);
   if (req.query && req.query.pick) return pickPage(req, res);
   if (req.query && req.query.cat) return catPage(req, res);
