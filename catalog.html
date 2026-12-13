@@ -100,8 +100,9 @@ button{ font-family:inherit; }
 <div class="books" id="heroBooks" style="display:none;"><p class="lbl">📚 還有這些圖鑑，點一下切換</p><div class="row" id="heroBooksRow"></div></div>
 </div>
 <div class="bar">
-<div class="chips" id="chips"></div>
-<div class="chips" id="roleChips" style="margin-top:6px;"></div>
+<!-- 分頁、角色篩選：客人頁不顯示（每個角色各自一本圖鑑） -->
+<div class="chips" id="chips" style="display:none;"></div>
+<div class="chips" id="roleChips" style="display:none;"></div>
 <div class="tools">
 <button type="button" class="tool" id="sortBtn">🆕 預設順序</button>
 <button type="button" class="tool" id="mineBtn">❤️ 我按過的</button>
@@ -182,7 +183,7 @@ var on = $('chips').querySelector('.is-on'); if(on && on.scrollIntoView) try{ on
 var roles = BOOK.roles || [];
 var rc = {}; (BOOK.items || []).forEach(function(it){ (it.r || []).forEach(function(k){ rc[k] = (rc[k] || 0) + 1; }); });
 var rl = roles.filter(function(r){ return rc[r.k]; });
-$('roleChips').style.display = rl.length ? '' : 'none';
+
 $('roleChips').innerHTML = rl.length ? '<button type="button" class="chip' + (!ROLE ? ' is-on' : '') + '" data-r="">全部角色</button>' + rl.map(function(r){ return '<button type="button" class="chip' + (ROLE === r.k ? ' is-on' : '') + '" data-r="' + esc(r.k) + '">' + esc(r.name) + '<small>' + rc[r.k] + '</small></button>'; }).join('') : '';
 }
 function buildList(){
@@ -205,7 +206,7 @@ $('empty').innerHTML = ONLY_MINE ? '你還沒有按過愛心喔 ♡<br>看到喜
 showMore();
 }
 function cardHTML(it){
-var on = !!MINE[it.id], n = HEARTS[it.id] || 0, th = thumbUrl(it), cn = !CHAR ? charName(it.c) : '';
+var on = !!MINE[it.id], n = HEARTS[it.id] || 0, th = thumbUrl(it), cn = '';
 return '<div class="card" data-id="' + esc(it.id) + '">'
 + '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
 + '<div class="info" data-open="' + esc(it.id) + '"><b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '') + priceHTML(it) + '</div>'
@@ -237,7 +238,7 @@ $('viewerImg').src = src || '';
 $('viewerImg').style.visibility = src ? '' : 'hidden';
 var on = !!MINE[id], n = HEARTS[id] || 0, cn = charName(it.c);
 $('viewerPanel').innerHTML = '<b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '')
-+ (cn ? '<span class="jp">角色：' + esc(cn) + '</span>' : '') + priceHTML(it)
++ priceHTML(it)
 + (it.note ? '<p class="note">' + esc(it.note) + '</p>' : '')
 + '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 想要<span class="n">' + (n ? n : '') + '</span></button>'
 + '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>';
@@ -361,6 +362,7 @@ $('loadingText').innerHTML = '這本圖鑑已經結束囉 ♡<br><a href="https:
 $('loading').querySelector('.spin').style.display = 'none';
 return;
 }
+CHAR = ''; ROLE = '';
 if(CHAR.charAt(0) === 'r'){ ROLE = (BOOK.roles || []).some(function(c){ return c.k === CHAR; }) ? CHAR : ''; CHAR = ''; }
 if(CHAR && !(BOOK.chars || []).some(function(c){ return c.k === CHAR; })) CHAR = '';
 document.title = '❤️ ' + (ROLE ? roleName(ROLE) + '｜' : CHAR ? charName(CHAR) + '｜' : '') + BOOK.title + '｜四郎玩具箱';
