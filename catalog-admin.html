@@ -93,7 +93,7 @@ var CDN = 'https://shiro-img.odelia16209.workers.dev/';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
 var MEMBER_API_URL = SUPABASE_URL + '/functions/v1/member-api';
-var ID_TOKEN = '', BOOKS = [], BOOK = null, HEARTS = {}, FILTER = '', SORT = 'default', SEL = {}, WORKING = false, SEARCH = '', ROLEF = '';
+var ID_TOKEN = '', BOOKS = [], BOOK = null, HEARTS = {}, FILTER = '', SORT = 'default', SEL = {}, WORKING = false, SEARCH = '', ROLEF = '', IS_OWNER = false;
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function fmt(n){ return Number(n || 0).toLocaleString('en-US'); }
@@ -221,16 +221,19 @@ BOOK.ver = r.ver;
 async function showList(){
 BOOK = null; SEL = {}; FILTER = ''; SEARCH = '';
 $('backBtn').style.display = 'none'; $('homeBtn').style.display = ''; $('topTitle').textContent = '❤️ 選物圖鑑管理';
-$('view').innerHTML = '<div class="card"><p class="hint">把一整個系列放成圖鑑：客人看圖按 ❤️、按 💬 私訊問。圖鑑和照片都放在 Cloudflare，打開這一頁、客人來看圖鑑，幾乎都不用 Supabase 流量。</p><button type="button" class="btn btn--pink btn--full" id="newBookBtn">＋ 新增圖鑑</button></div><div class="card books" id="bookList"><p class="hint">讀取中…</p></div>';
-$('newBookBtn').addEventListener('click', newBook);
+$('view').innerHTML = (IS_OWNER
+? '<div class="card"><p class="hint">把一整個系列放成圖鑑：客人看圖按 ❤️、按 💬 私訊問。圖鑑和照片都放在 Cloudflare，打開這一頁、客人來看圖鑑，幾乎都不用 Supabase 流量。</p><button type="button" class="btn btn--pink btn--full" id="newBookBtn">＋ 新增圖鑑</button></div>'
+: '<div class="card"><p class="hint">👋 小幫手模式：可以分享圖鑑、搜尋商品、看日幣和台幣定價、看誰按了 ❤️、下載照片。新增、修改、刪除只有老闆可以。</p></div>')
++ '<div class="card books" id="bookList"><p class="hint">讀取中…</p></div>';
+if($('newBookBtn')) $('newBookBtn').addEventListener('click', newBook);
 try{
 var idx = await getJson('catalog/index.json');
 BOOKS = (idx && idx.books) || [];
 }catch(e){ $('bookList').innerHTML = '<p class="msg" style="color:var(--bad);">讀取失敗：' + esc(e.message) + '</p>'; return; }
-if(!BOOKS.length){ $('bookList').innerHTML = '<p class="hint" style="margin:0;">還沒有圖鑑，按上面「＋ 新增圖鑑」開始。</p>'; return; }
+if(!BOOKS.length){ $('bookList').innerHTML = '<p class="hint" style="margin:0;">還沒有圖鑑' + (IS_OWNER ? '，按上面「＋ 新增圖鑑」開始' : '') + '。</p>'; return; }
 $('bookList').innerHTML = BOOKS.map(function(b){
 return '<div class="b" data-book="' + esc(b.id) + '">' + (b.thumb ? '<img src="' + esc(CDN + b.thumb) + '" alt="">' : '<span class="ph"></span>')
-+ '<div><b>' + esc(b.title) + (b.hidden ? '<span class="tag">已結束（隱藏）</span>' : '') + '</b><small>' + fmt(b.count) + ' 款・' + fmt(b.chars) + ' 個角色</small></div><span style="font-size:20px;color:var(--muted);">›</span></div>';
++ '<div><b>' + esc(b.title) + (b.hidden ? '<span class="tag">🙈 隱藏中</span>' : '') + '</b><small>' + fmt(b.count) + ' 款・' + fmt(b.chars) + ' 個角色</small></div><span style="font-size:20px;color:var(--muted);">›</span></div>';
 }).join('');
 }
 async function newBook(){
@@ -264,36 +267,36 @@ $('view').innerHTML =
 + '<button type="button" class="btn btn--pink btn--full" data-share="">🔗 分享整本（' + BOOK.items.length + ' 款）</button>'
 + '<div class="chars" style="margin-top:10px;">' + (BOOK.chars.length ? BOOK.chars.map(function(c){
 return '<div class="c"><b>' + esc(c.name) + '<small>' + (counts[c.k] || 0) + ' 款</small></b>'
-+ '<button type="button" class="btn btn--ghost btn--sm" data-rename="' + esc(c.k) + '">✏️</button>'
-+ (counts[c.k] ? '<button type="button" class="btn btn--sm" data-share="' + esc(c.k) + '">🔗 分享</button>' : '<button type="button" class="btn btn--danger btn--sm" data-delchar="' + esc(c.k) + '">刪除</button>') + '</div>';
++ (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" data-rename="' + esc(c.k) + '">✏️</button>' : '')
++ (counts[c.k] ? '<button type="button" class="btn btn--sm" data-share="' + esc(c.k) + '">🔗 分享</button>' : (IS_OWNER ? '<button type="button" class="btn btn--danger btn--sm" data-delchar="' + esc(c.k) + '">刪除</button>' : '')) + '</div>';
 }).join('') : '<p class="hint" style="margin:0;">還沒有分頁，匯入商品時會自動建立。</p>') + '</div>'
 + '<h2 style="margin-top:16px;">👤 依角色分享</h2><p class="hint">一款可以同時屬於好幾個角色（例如「史努比＆糊塗塌客」兩個都會出現）。</p>'
-+ '<div class="row" style="margin-bottom:6px;"><button type="button" class="btn btn--ghost btn--sm" id="autoRoleBtn">🔤 依名稱自動分角色</button><button type="button" class="btn btn--ghost btn--sm" id="addRoleBtn">＋ 新增角色</button></div>'
++ (IS_OWNER ? '<div class="row" style="margin-bottom:6px;"><button type="button" class="btn btn--ghost btn--sm" id="autoRoleBtn">🔤 依名稱自動分角色</button><button type="button" class="btn btn--ghost btn--sm" id="addRoleBtn">＋ 新增角色</button></div>' : '')
 + '<div class="chars">' + (BOOK.roles.length ? BOOK.roles.map(function(c){
 var n = BOOK.items.filter(function(it){ return inKey(it, c.k); }).length;
 return '<div class="c"><b>' + esc(c.name) + '<small>' + n + ' 款</small></b>'
-+ '<button type="button" class="btn btn--ghost btn--sm" data-rrename="' + esc(c.k) + '">✏️</button>'
-+ (n ? '<button type="button" class="btn btn--sm" data-share="' + esc(c.k) + '">🔗 分享</button>' : '<button type="button" class="btn btn--danger btn--sm" data-rdel="' + esc(c.k) + '">刪除</button>') + '</div>';
-}).join('') : '<p class="hint" style="margin:0;">還沒有角色。按「🔤 依名稱自動分角色」，系統會從品名找出史努比、糊塗塌客、奧拉夫…自動分好。</p>') + '</div></div>'
-+ '<div class="card"><h2>📥 匯入商品</h2><p class="hint">貼上 Claude 整理好的圖鑑清單，系統會自動抓照片、存到 Cloudflare。可以分好幾次匯入，同一個角色、同名的商品會自動跳過。</p>'
++ (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" data-rrename="' + esc(c.k) + '">✏️</button>' : '')
++ (n ? '<button type="button" class="btn btn--sm" data-share="' + esc(c.k) + '">🔗 分享</button>' : (IS_OWNER ? '<button type="button" class="btn btn--danger btn--sm" data-rdel="' + esc(c.k) + '">刪除</button>' : '')) + '</div>';
+}).join('') : '<p class="hint" style="margin:0;">' + (IS_OWNER ? '還沒有角色。按「🔤 依名稱自動分角色」，系統會從品名找出史努比、糊塗塌客、奧拉夫…自動分好。' : '這本沒有分角色。') + '</p>') + '</div></div>'
++ (!IS_OWNER ? '' : '<div class="card"><h2>📥 匯入商品</h2><p class="hint">貼上 Claude 整理好的圖鑑清單，系統會自動抓照片、存到 Cloudflare。可以分好幾次匯入，同一個角色、同名的商品會自動跳過。</p>'
 + '<textarea class="t code" id="impText" placeholder=\'[{ "name":"史努比 和風口金包", "jp":"スヌーピー 和風がま口 (SAKURA Style)", "jpy":1760, "char":"Snoopy", "img":"https://…jpg" }]\'></textarea>'
-+ '<button type="button" class="btn btn--full" id="impBtn" style="margin-top:10px;">開始匯入</button><p class="msg" id="impMsg"></p></div>'
++ '<button type="button" class="btn btn--full" id="impBtn" style="margin-top:10px;">開始匯入</button><p class="msg" id="impMsg"></p></div>')
 + '<div class="card items"><h2>🛍️ 商品（' + BOOK.items.length + ' 款・❤️ 共 ' + totalHearts + '）</h2>'
 + '<input class="t" id="searchBox" type="search" placeholder="🔍 搜尋：中文、日文名稱、備註都可以" value="' + esc(SEARCH) + '" style="margin-bottom:8px;">'
 + '<div class="chips" id="fChips"></div>'
 + '<div class="chips" id="rChips"></div>'
 + '<div class="row" style="margin-bottom:6px;"><button type="button" class="btn btn--ghost btn--sm" id="sortBtn">' + (SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序') + '</button>'
 + '<button type="button" class="btn btn--ghost btn--sm" id="selAllBtn">☑️ 全選這頁</button>'
-+ '<button type="button" class="btn btn--ghost btn--sm" id="recountBtn">🔄 重新計算愛心</button></div>'
++ (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="recountBtn">🔄 重新計算愛心</button>' : '') + '</div>'
 + '<div id="itemList"></div>'
-+ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button><button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button><button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button><button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button><button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
-+ '<div class="card"><h2>⚙️ 圖鑑設定</h2>'
++ '<div class="selbar" id="selbar"><span id="selText"></span>' + (IS_OWNER ? '<button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button><button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
++ (!IS_OWNER ? '' : '<div class="card"><h2>⚙️ 圖鑑設定</h2>'
 + '<label class="f">圖鑑名稱</label><input class="t" id="setTitle" value="' + esc(BOOK.title) + '">'
 + '<label class="f">說明（客人會看到，可以不填）</label><textarea class="t" id="setSub" placeholder="例如：2027 年 1 月 福岡連線可以帶回來">' + esc(BOOK.sub) + '</textarea>'
-+ '<label style="display:flex;gap:8px;align-items:center;margin:8px 0 12px;font-size:14px;"><input type="checkbox" id="setHidden"' + (BOOK.hidden ? ' checked' : '') + '> 圖鑑已結束（客人打開會顯示「已經結束囉」）</label>'
++ '<label style="display:flex;gap:8px;align-items:center;margin:8px 0 12px;font-size:14px;"><input type="checkbox" id="setHidden"' + (BOOK.hidden ? ' checked' : '') + '> 🙈 隱藏這本（客人看不到；適合「待處理」、已結束的圖鑑）</label>'
 + '<button type="button" class="btn btn--full" id="saveSetBtn">儲存設定</button>'
 + '<p class="msg" id="setMsg"></p></div>'
-+ '<div class="card"><button type="button" class="btn btn--danger btn--full" id="delBookBtn">🗑 刪除整本圖鑑</button></div>';
++ '<div class="card"><button type="button" class="btn btn--danger btn--full" id="delBookBtn">🗑 刪除整本圖鑑</button></div>');
 renderItems();
 bindBook();
 }
@@ -325,8 +328,8 @@ return '<div class="it"><input type="checkbox" data-sel="' + esc(it.id) + '"' + 
 + '<div class="tx"><b>' + esc(it.name) + '</b><small>' + esc(charName(it.c) || '（沒有角色）') + (it.jpy ? '・¥' + fmt(it.jpy) : '') + (itemPrice(it) ? '・NT$' + fmt(itemPrice(it)) + '（×' + itemMult(it) + '）' : '') + '</small>' + (itemRoleNames(it).length ? '<small>👤 ' + esc(itemRoleNames(it).join('、')) + '</small>' : '')
 + (it.anote ? '<small style="color:#3730A3;">🔒 ' + esc(it.anote.split('\n')[0]).slice(0, 40) + '</small>' : '') + (it.listed ? '<small style="color:var(--ok);font-weight:700;">🚀 已送去上架 ' + mdStr(it.listed) + '</small>' : '') + '</div>'
 + '<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;"><div style="display:flex;gap:6px;"><button type="button" class="hn" data-users="' + esc(it.id) + '">❤️ ' + n + '</button>'
-+ '<button type="button" class="ed" data-edit="' + esc(it.id) + '">✏️</button></div>'
-+ (n > 0 ? '<button type="button" class="btn btn--pink btn--sm" data-launch="' + esc(it.id) + '">🚀 上架</button>' : '') + '</div></div>';
++ '<button type="button" class="ed" data-edit="' + esc(it.id) + '">' + (IS_OWNER ? '✏️' : '🔍') + '</button></div>'
++ (n > 0 && IS_OWNER ? '<button type="button" class="btn btn--pink btn--sm" data-launch="' + esc(it.id) + '">🚀 上架</button>' : '') + '</div></div>';
 }).join('') : '<p class="hint" style="margin:6px 0 0;">' + (SEARCH ? '找不到符合的商品' : '還沒有商品，用上面的「匯入商品」加進來。') + '</p>');
 updateSelbar();
 }
@@ -337,23 +340,15 @@ $('selbar').classList.toggle('is-on', n > 0);
 $('selText').textContent = '已勾 ' + n + ' 款';
 }
 function bindBook(){
+if(!IS_OWNER){ bindBookCommon(); return; }
 $('impBtn').addEventListener('click', runImport);
 $('autoRoleBtn').addEventListener('click', autoRoles);
 $('addRoleBtn').addEventListener('click', function(){ openModal('<h3>＋ 新增角色</h3><input class="t" id="nrName" placeholder="例如：史努比"><button type="button" class="btn btn--full" id="nrOk" style="margin-top:10px;">新增</button><button type="button" class="btn btn--ghost btn--full" id="nrNo" style="margin-top:8px;">取消</button>'); $('nrName').focus(); $('nrNo').onclick = closeModal; $('nrOk').onclick = async function(){ var v = $('nrName').value.trim(); if(!v) return; roleKeyFor(v); try{ await saveBook(); closeModal(); renderBook(); }catch(e){ alert('儲存失敗：' + e.message); } }; });
 $('roleSelBtn').addEventListener('click', roleSelected);
 $('moveSelBtn').addEventListener('click', moveSelected);
-$('searchBox').addEventListener('input', function(){ SEARCH = this.value.trim(); renderItems(); });
-$('sortBtn').addEventListener('click', function(){ SORT = SORT === 'hot' ? 'default' : 'hot'; this.textContent = SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序'; renderItems(); });
-$('selAllBtn').addEventListener('click', function(){ BOOK.items.forEach(function(it){ if(!FILTER || it.c === FILTER) SEL[it.id] = 1; }); renderItems(); });
-$('selClearBtn').addEventListener('click', function(){ SEL = {}; renderItems(); });
+bindBookCommon();
 $('selDelBtn').addEventListener('click', deleteSelected);
-$('copyBtn').addEventListener('click', copySelected);
 $('launchSelBtn').addEventListener('click', function(){ launchItems(Object.keys(SEL)); });
-$('dlSelBtn').addEventListener('click', function(){
-var items = BOOK.items.filter(function(it){ return SEL[it.id]; });
-if(items.length > 20){ alert('一次最多下載 20 張，請少勾一點'); return; }
-downloadPhotos(items, this);
-});
 $('recountBtn').addEventListener('click', async function(){
 var b = this; b.disabled = true; b.textContent = '計算中…';
 try{ var r = await api('admin-catalog-recount', { bookId: BOOK.id }); HEARTS = r.counts || {}; renderBook(); toast('愛心數已重新計算'); }
@@ -364,6 +359,19 @@ $('delBookBtn').addEventListener('click', async function(){
 if(!confirm('確定要刪除整本「' + BOOK.title + '」嗎？\n照片、愛心紀錄都會一起刪除，不能復原。')) return;
 if(!confirm('再確認一次：真的要刪除嗎？')) return;
 try{ await api('admin-catalog-delete-book', { bookId: BOOK.id }, 90000); toast('已刪除'); showList(); }catch(e){ alert('刪除失敗：' + e.message); }
+});
+}
+// 老闆、小幫手都有的：搜尋、排序、全選、下載、複製
+function bindBookCommon(){
+$('searchBox').addEventListener('input', function(){ SEARCH = this.value.trim(); renderItems(); });
+$('sortBtn').addEventListener('click', function(){ SORT = SORT === 'hot' ? 'default' : 'hot'; this.textContent = SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序'; renderItems(); });
+$('selAllBtn').addEventListener('click', function(){ BOOK.items.forEach(function(it){ if(!FILTER || it.c === FILTER) SEL[it.id] = 1; }); renderItems(); });
+$('selClearBtn').addEventListener('click', function(){ SEL = {}; renderItems(); });
+$('copyBtn').addEventListener('click', copySelected);
+$('dlSelBtn').addEventListener('click', function(){
+var items = BOOK.items.filter(function(it){ return SEL[it.id]; });
+if(items.length > 20){ alert('一次最多下載 20 張，請少勾一點'); return; }
+downloadPhotos(items, this);
 });
 }
 function readSettings(){
@@ -448,8 +456,31 @@ m2.textContent = '完成：新增 ' + added.length + ' 款' + (skipped ? '・跳
 // ---------- 編輯一款 ----------
 function openModal(html){ $('modalBox').innerHTML = html; $('modal').classList.add('is-open'); }
 function closeModal(){ $('modal').classList.remove('is-open'); }
+// 小幫手：只能看（價格、備註、照片下載），不能改
+function viewItem(it){
+var th = thumbUrl(it), n = HEARTS[it.id] || 0, p = itemPrice(it);
+function line(k, v){ return v ? '<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #ECE8EE;"><span style="color:var(--muted);">' + k + '</span><b style="text-align:right;">' + v + '</b></div>' : ''; }
+openModal('<h3>🔍 ' + esc(it.name) + '</h3>'
++ (th ? '<img src="' + esc(fullUrl(it)) + '" alt="" style="width:100%;max-height:220px;object-fit:contain;border-radius:14px;background:#F6F4F6;margin:6px 0;"><button type="button" class="btn btn--ghost btn--full" id="edDl">⬇️ 下載照片</button><p class="hint" style="margin:6px 0 0;text-align:center;">按「下載照片」後選「儲存影像」；也可以長按大圖存到相簿</p>' : '')
++ '<div style="margin-top:12px;padding:12px;border-radius:16px;background:#F7F5F8;">'
++ line('台幣定價', p ? 'NT$' + fmt(p) : '（還沒定價）')
++ line('日幣', it.jpy ? '¥' + fmt(it.jpy) : '')
++ line('匯率 × 倍數', it.jpy ? itemRate(it) + ' × ' + itemMult(it) : '')
++ line('❤️ 想要', n + ' 人')
++ (it.anote ? '<div style="padding-top:8px;"><span style="color:var(--muted);">🔒 備註</span><div style="white-space:pre-wrap;margin-top:4px;">' + esc(it.anote) + '</div></div>' : '')
++ '</div>'
++ line('日文名稱', esc(it.jp || ''))
++ line('分頁', esc(charName(it.c) || ''))
++ line('角色', esc(itemRoleNames(it).join('、')))
++ (it.note ? '<p class="hint" style="white-space:pre-wrap;margin-top:8px;">' + esc(it.note) + '</p>' : '')
++ (it.listed ? '<p class="hint" style="margin:6px 0 0;text-align:center;color:var(--ok);">🚀 ' + mdStr(it.listed) + ' 送去上架過</p>' : '')
++ '<button type="button" class="btn btn--full" id="vwClose" style="margin-top:12px;">關閉</button>');
+$('vwClose').onclick = closeModal;
+if($('edDl')) $('edDl').onclick = function(){ downloadPhotos([it], this); };
+}
 function editItem(id){
 var it = BOOK.items.filter(function(x){ return x.id === id; })[0]; if(!it) return;
+if(!IS_OWNER){ viewItem(it); return; }
 var th = thumbUrl(it), n = HEARTS[it.id] || 0;
 openModal('<h3>✏️ 編輯</h3>'
 + (th ? '<img src="' + esc(fullUrl(it)) + '" alt="" style="width:100%;max-height:220px;object-fit:contain;border-radius:14px;background:#F6F4F6;margin:6px 0;">' : '')
@@ -732,7 +763,7 @@ var fs = 56; ctx.font = '900 ' + fs + 'px "Noto Sans TC", -apple-system, sans-se
 while(ctx.measureText(title).width > 1120 && fs > 30){ fs -= 2; ctx.font = '900 ' + fs + 'px "Noto Sans TC", -apple-system, sans-serif'; }
 ctx.fillText(title, 600, 482);
 ctx.fillStyle = '#E0335F'; ctx.font = '700 34px "Noto Sans TC", -apple-system, sans-serif';
-ctx.fillText('❤️ 共 ' + cnt + ' 款・喜歡的按愛心', 600, 562);
+ctx.fillText('❤️ 共 ' + cnt + ' 款・喜歡的按收藏', 600, 562);
 var key = k || '_';
 await api('admin-catalog-upload', { files: [{ path: 'catalog/cover/' + BOOK.id + (k ? '-' + k : '') + '.jpg', dataUrl: cv.toDataURL('image/jpeg', 0.85) }] }, 60000);
 BOOK.covers[key] = Date.now();
@@ -743,10 +774,10 @@ async function shareBook(k, btn){
 var old = btn ? btn.textContent : '';
 if(btn){ btn.disabled = true; btn.textContent = '做預覽圖中…'; }
 try{
-var v = await makeCover(k);
+var v = IS_OWNER ? await makeCover(k) : (BOOK.covers[k || '_'] || 0);   // 小幫手：用老闆做好的預覽圖，沒有就用第一張商品照
 var url = location.origin + '/g/' + BOOK.id + (k ? '/' + k : '') + (v ? '?v=' + v : '');
 var cnt = BOOK.items.filter(function(it){ return inKey(it, k); }).length;
-var text = '❤️ ' + (k ? keyName(k) + '｜' : '') + BOOK.title + '｜' + cnt + ' 款\n看到喜歡的按愛心 ♡ 熱門款優先開放喊單\n' + url;
+var text = '❤️ ' + (k ? keyName(k) + '｜' : '') + BOOK.title + '｜' + cnt + ' 款\n看到喜歡的按 ❤️ 收藏，會優先找尋商品＋開放喊單\n' + url;
 var done = false;
 try{
 if(liff.isInClient() && liff.isApiAvailable('shareTargetPicker')){
@@ -767,6 +798,7 @@ document.addEventListener('click', function(e){
 var t = e.target; if(!t || !t.closest) return;
 var b = t.closest('[data-book]'); if(b){ openBook(b.getAttribute('data-book')); return; }
 var s = t.closest('[data-share]'); if(s){ shareBook(s.getAttribute('data-share'), s); return; }
+if(!IS_OWNER && t.closest('[data-rename],[data-delchar],[data-rrename],[data-rdel],[data-launch]')) return;
 var rn = t.closest('[data-rename]'); if(rn){ renameChar(rn.getAttribute('data-rename')); return; }
 var dc = t.closest('[data-delchar]'); if(dc){ deleteChar(dc.getAttribute('data-delchar')); return; }
 var f = t.closest('[data-f]'); if(f){ FILTER = f.getAttribute('data-f'); renderItems(); return; }
@@ -794,7 +826,8 @@ if(!liff.isLoggedIn()){ liff.login({ redirectUri: location.href }); return; }
 ID_TOKEN = liff.getIDToken() || '';
 try{
 var r = await api('admin-check');
-if(!r.isOwner){ $('loadingText').textContent = '只有老闆可以進來這一頁'; $('spin').style.display = 'none'; return; }
+if(!r.isAdmin){ $('loadingText').textContent = '只有老闆和小幫手可以進來這一頁'; $('spin').style.display = 'none'; return; }
+IS_OWNER = !!r.isOwner;
 }catch(e){ $('loadingText').textContent = '確認身分失敗：' + e.message; $('spin').style.display = 'none'; return; }
 $('loading').style.display = 'none'; $('app').style.display = '';
 var bq = new URLSearchParams(location.search).get('b');
