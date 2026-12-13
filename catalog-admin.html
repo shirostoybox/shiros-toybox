@@ -125,7 +125,10 @@ var FIX_RATE = 0.21;   // 匯率固定 0.21
 function itemRate(it){ return Number(it && it.rate) > 0 ? Number(it.rate) : FIX_RATE; }
 function itemMult(it){ return Number(it && it.mult) > 0 ? Number(it.mult) : defMult(); }
 function calcPrice(jpy, rate, mult){ jpy = Number(jpy); rate = Number(rate) || FIX_RATE; mult = Number(mult) || defMult(); return (jpy > 0 && rate > 0 && mult > 0) ? Math.round(jpy * rate * mult) : 0; }
-function itemPrice(it){ return Number(it.price) > 0 ? Number(it.price) : calcPrice(it.jpy, itemRate(it), itemMult(it)); }
+// 🎰 扭蛋定價表（跟網站後台一樣）：日幣 → [不指定, 指定]
+var GACHA_PRICES = { 200:[80,110], 300:[100,130], 330:[110,140], 400:[130,160], 440:[145,170], 500:[160,180], 550:[175,195], 600:[185,205], 700:[210,230], 800:[240,260], 1000:[290,310], 1200:[345,365], 1500:[420,440] };
+function isGacha(it){ return !!(it && it.k === 'g'); }
+function itemPrice(it){ if(Number(it.price) > 0) return Number(it.price); if(isGacha(it)){ var gt = GACHA_PRICES[Number(it.jpy)]; return gt ? gt[0] : 0; } return calcPrice(it.jpy, itemRate(it), itemMult(it)); }
 async function api(action, extra, ms){
 var payload = Object.assign({ action:action, idToken:ID_TOKEN }, extra || {});
 var ctrl = new AbortController(); var tm = setTimeout(function(){ ctrl.abort(); }, ms || 45000);
@@ -330,15 +333,26 @@ $('itemList').innerHTML = hit + (list.length ? list.map(function(it){
 var th = thumbUrl(it), n = HEARTS[it.id] || 0;
 return '<div class="it"><input type="checkbox" data-sel="' + esc(it.id) + '"' + (SEL[it.id] ? ' checked' : '') + '>'
 + (th ? '<img src="' + esc(th) + '" alt="" loading="lazy">' : '<span class="ph">沒有照片</span>')
-+ '<div class="tx"><b>' + (it.t && Date.now() - it.t < NEW_MS ? '<span style="color:#E0335F;">🆕 </span>' : '') + esc(it.name) + '</b><small>' + esc(charName(it.c) || '（沒有角色）') + (it.jpy ? '・¥' + fmt(it.jpy) : '') + (itemPrice(it) ? '・NT$' + fmt(itemPrice(it)) + '（×' + itemMult(it) + '）' : '') + '</small>' + (itemRoleNames(it).length ? '<small>👤 ' + esc(itemRoleNames(it).join('、')) + '</small>' : '')
-+ (it.anote ? '<small style="color:#3730A3;">🔒 ' + esc(it.anote.split('\n')[0]).slice(0, 40) + '</small>' : '') + (it.listed ? '<small style="color:var(--ok);font-weight:700;">🚀 已送去上架 ' + mdStr(it.listed) + '</small>' : '') + (needPick(it) && IS_OWNER ? '<small style="color:#B45309;font-weight:700;">📷 待選照片（按 ✏️ 點一下官網照片）</small>' : '') + '</div>'
++ '<div class="tx"><b>' + (it.t && Date.now() - it.t < NEW_MS ? '<span style="color:#E0335F;">🆕 </span>' : '') + esc(it.name) + '</b><small>' + esc(charName(it.c) || '（沒有角色）') + (it.jpy ? '・¥' + fmt(it.jpy) : '') + (itemPrice(it) ? '・NT$' + fmt(itemPrice(it)) + (isGacha(it) ? '（扭蛋定價表）' : '（×' + itemMult(it) + '）') : '') + '</small>' + (itemRoleNames(it).length ? '<small>👤 ' + esc(itemRoleNames(it).join('、')) + '</small>' : '')
++ (it.anote ? '<small style="color:#3730A3;">🔒 ' + esc(it.anote.split('\n')[0]).slice(0, 40) + '</small>' : '') + (it.listed ? '<small style="color:var(--ok);font-weight:700;">🚀 已送去上架 ' + mdStr(it.listed) + '</small>' : '') + (needPick(it) && IS_OWNER ? '<small style="color:#B45309;font-weight:700;">📷 待選照片（按 ✏️ 點一下官網照片）</small>' : '') + (it.x && it.x.length ? '<small style="color:#1D4ED8;">🖼 上架會帶 ' + it.x.length + ' 張照片</small>' : '') + (!isGacha(it) && it.o && it.o.length ? '<small style="color:#6D28D9;">🎨 ' + esc(it.ol || '款式') + ' ' + it.o.length + ' 種（照片 ' + Object.keys(it.op || {}).length + ' 張）</small>' : '') + (it.bs || it.lx ? '<small style="color:var(--muted);">' + (it.bs ? '📍 ' + esc(it.bs) : '') + (it.lx ? ' 🏷️ 特選' : '') + '</small>' : '')
++ (isGacha(it) ? '<small style="color:#7C3AED;font-weight:700;">🎰 扭蛋・' + (it.o || []).length + ' 款（照片 ' + Object.keys(it.op || {}).length + ' 張）</small>' : '') + '</div>'
 + '<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;"><div style="display:flex;gap:6px;"><button type="button" class="hn" data-users="' + esc(it.id) + '">❤️ ' + n + '</button>'
 + '<button type="button" class="ed" data-edit="' + esc(it.id) + '">' + (IS_OWNER ? '✏️' : '🔍') + '</button></div>'
 + (n > 0 && IS_OWNER ? '<button type="button" class="btn btn--pink btn--sm" data-launch="' + esc(it.id) + '">🚀 上架</button>' : '') + '</div></div>';
 }).join('') : '<p class="hint" style="margin:6px 0 0;">' + (SEARCH ? '找不到符合的商品' : '還沒有商品，用上面的「匯入商品」加進來。') + '</p>');
 updateSelbar();
 }
-function needPick(it){ return !!(it && it.g && it.g.length); }
+function pkGridHTML(it, multi){
+return '<div id="pkGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' + it.g.map(function(u, i){ return '<button type="button" data-pk="' + i + '" style="position:relative;padding:0;border:2px solid #EEE;border-radius:10px;background:#fff;overflow:hidden;aspect-ratio:1/1;"><img src="' + esc(u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=300') + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;">' + (multi ? '<span class="pkn" style="display:none;position:absolute;right:4px;top:4px;min-width:20px;height:20px;border-radius:10px;background:#3B82F6;color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center;"></span>' : '') + '</button>'; }).join('') + '</div>';
+}
+// 選項：有存好的用存好的；舊的商品從補充說明「款式：A／B」讀出來
+function defOpts(it){
+if(it.o && it.o.length) return { label: it.ol || '', list: it.o.slice() };
+var m = String(it.note || '').match(/(?:^|\n)\s*(款式|顏色|角色|尺寸|種類)\s*[：:]\s*([^\n]+)/);
+if(m){ var l = m[2].split(/[／\/、,，]/).map(function(s){ return s.trim(); }).filter(Boolean); if(l.length >= 2) return { label: m[1], list: l }; }
+return { label: '', list: [] };
+}
+function needPick(it){ return !!(it && it.g && it.g.length && !it.gp); }
 function inFilter(it){ return !FILTER || (FILTER === '__pick' ? needPick(it) : it.c === FILTER); }
 function mdStr(t){ var d = new Date(Number(t)); return (d.getMonth() + 1) + '/' + d.getDate(); }
 function updateSelbar(){
@@ -414,24 +428,48 @@ var arr;
 try{ var j = JSON.parse(raw); arr = Array.isArray(j) ? j : (j && Array.isArray(j.items) ? j.items : null); }catch(e){ arr = null; }
 if(!arr){ alert('清單格式不對，請貼上 Claude 給的完整清單（[ 開頭、] 結尾）'); return; }
 var msg = $('impMsg'); msg.style.color = 'var(--text)';
-var added = [], skipped = 0, bad = 0;
+var added = [], skipped = 0, bad = 0, patched = 0;
 arr.forEach(function(x){
 if(!x || typeof x !== 'object') { bad++; return; }
 var name = String(x.name || '').trim();
 if(!name){ bad++; return; }
 var ck = charKeyFor(x.char || x.character || x.chara || '');
-var dup = BOOK.items.some(function(it){ return it.name === name && it.c === ck; });
-if(dup){ skipped++; return; }
+var dupIt = BOOK.items.filter(function(it){ return it.name === name && it.c === ck; })[0];
+if(dupIt){
+// 已經有了：只補上官網照片（之前選照片時被清掉的），不動原本的照片和資料
+if(Array.isArray(x.gallery) && x.gallery.length && !(dupIt.g && dupIt.g.length)){ dupIt.g = x.gallery.map(String).filter(function(u){ return /^https:\/\//.test(u); }).slice(0, 20); if(dupIt.v) dupIt.gp = 1; patched++; }
+else skipped++;
+return;
+}
 var jpy = Math.round(Number(x.jpy) || 0);
 var m0 = Number(x.mult) > 0 ? Number(x.mult) : defMult();
 var it = { id: newId('i'), name: name.slice(0, 120), jp: String(x.jp || x.jpName || '').trim().slice(0, 160), note: String(x.note || x.sub || '').trim().slice(0, 300), anote: String(x.adminNote || x.anote || '').trim().slice(0, 500), jpy: jpy, rate: FIX_RATE, mult: m0, price: Math.round(Number(x.price) || 0) || calcPrice(jpy, FIX_RATE, m0), c: ck, v: 0, t: Date.now() };
 it._src = String(x.img || x.image || x.cover || x.photo || '').trim();
+if(x.picked) it.gp = 1;
+if(x.buyStore) it.bs = String(x.buyStore).trim().slice(0, 20);
+if(x.luxury) it.lx = 1;
+if(x.tax) it.tx = String(x.tax).trim().slice(0, 10);
+if(String(x.type || '').toLowerCase() !== 'gacha' && x.options){
+it.o = (Array.isArray(x.options) ? x.options : String(x.options).split(/[,，、／\/]/)).map(function(s){ return String(s).trim(); }).filter(Boolean).slice(0, 40);
+it.ol = String(x.optionLabel || '款式').trim().slice(0, 10);
+it.op = {}; var ph0 = x.photos && typeof x.photos === 'object' ? x.photos : {};
+it.o.forEach(function(o){ if(/^https:\/\//.test(String(ph0[o] || ''))) it.op[o] = String(ph0[o]); });
+}
+if(String(x.type || '').toLowerCase() === 'gacha'){
+it.k = 'g';
+it.o = (Array.isArray(x.options) ? x.options : String(x.options || '').split(/[,，、／\/]/)).map(function(s){ return String(s).trim(); }).filter(function(s){ return s && s !== '不指定'; }).slice(0, 40);
+it.op = {}; var ph = x.photos && typeof x.photos === 'object' ? x.photos : {};
+it.o.forEach(function(o){ if(/^https:\/\//.test(String(ph[o] || ''))) it.op[o] = String(ph[o]); });
+var gt = GACHA_PRICES[jpy]; if(!(Number(x.price) > 0)) it.price = gt ? gt[0] : 0;   // 不在定價表：先空著，上架預覽會提醒補價
+}
 if(Array.isArray(x.gallery) && x.gallery.length) it.g = x.gallery.map(String).filter(function(u){ return /^https:\/\//.test(u); }).slice(0, 20);
 var who = Array.isArray(x.who) ? x.who : (x.who ? String(x.who).split(/[、,，&＆]/) : []);
 it.r = who.map(function(w){ return roleKeyFor(w); }).filter(Boolean);
 BOOK.items.push(it); added.push(it);
 });
-if(!added.length){ msg.textContent = '沒有新增任何商品' + (skipped ? '（' + skipped + ' 款已經有了）' : '') + (bad ? '（' + bad + ' 筆格式不對）' : ''); return; }
+if(!added.length){
+if(patched){ try{ await saveBook(); renderBook(); var mp = $('impMsg'); mp.style.color = 'var(--ok)'; mp.textContent = '補上官網照片 ' + patched + ' 款（按 ✏️ 就可以勾要一起上架的照片）' + (skipped ? '・跳過 ' + skipped + ' 款' : ''); }catch(e){ msg.style.color = 'var(--bad)'; msg.textContent = '儲存失敗：' + e.message; } return; }
+msg.textContent = '沒有新增任何商品' + (skipped ? '（' + skipped + ' 款已經有了）' : '') + (bad ? '（' + bad + ' 筆格式不對）' : ''); return; }
 WORKING = true; $('impBtn').disabled = true;
 msg.textContent = '先建立 ' + added.length + ' 款…';
 try{ await saveBook(); }catch(e){ msg.style.color = 'var(--bad)'; msg.textContent = '儲存失敗：' + e.message; WORKING = false; $('impBtn').disabled = false; return; }
@@ -458,7 +496,7 @@ WORKING = false;
 renderBook();
 var m2 = $('impMsg');
 m2.style.color = failed.length ? 'var(--warn)' : 'var(--ok)';
-m2.textContent = '完成：新增 ' + added.length + ' 款' + (skipped ? '・跳過 ' + skipped + ' 款（已經有了）' : '') + (bad ? '・' + bad + ' 筆格式不對' : '')
+m2.textContent = '完成：新增 ' + added.length + ' 款' + (patched ? '・補上官網照片 ' + patched + ' 款' : '') + (skipped ? '・跳過 ' + skipped + ' 款（已經有了）' : '') + (bad ? '・' + bad + ' 筆格式不對' : '')
 + (failed.length ? '\n⚠️ 這 ' + failed.length + ' 款抓不到照片，可以按 ✏️ 自己換照片：\n' + failed.slice(0, 20).join('\n') + (failed.length > 20 ? '\n…' : '') : '');
 }
 // ---------- 編輯一款 ----------
@@ -495,15 +533,27 @@ openModal('<h3>✏️ 編輯</h3>'
 + '<div class="row" style="margin-top:6px;">' + (th ? '<button type="button" class="btn btn--ghost" id="edDl" style="flex:1;">⬇️ 下載照片</button>' : '')
 + '<label class="btn btn--ghost" style="flex:1;display:block;text-align:center;">📷 換照片<input type="file" accept="image/*" id="edFile" style="display:none;"></label></div>'
 + (th ? '<p class="hint" style="margin:6px 0 0;text-align:center;">按「下載照片」後選「儲存影像」；也可以長按上面的大圖存到相簿</p>' : '')
-+ (needPick(it) ? '<div style="margin-top:12px;padding:12px;border-radius:16px;background:#FFF7E6;border:1.5px solid #FCD34D;"><b style="font-size:14px;">📷 幫「' + esc(it.name) + '」選照片</b><p class="hint" style="margin:4px 0 8px;">下面是官網的照片，點一下就換成那張，換好會自動跳到下一款。</p>'
-+ '<div id="pkGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' + it.g.map(function(u, i){ return '<button type="button" data-pk="' + i + '" style="padding:0;border:2px solid #EEE;border-radius:10px;background:#fff;overflow:hidden;aspect-ratio:1/1;"><img src="' + esc(u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=300') + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;"></button>'; }).join('') + '</div>'
-+ '<button type="button" class="btn btn--ghost btn--full btn--sm" id="pkKeep" style="margin-top:8px;">用現在這張就好</button><p class="msg" id="pkMsg"></p></div>' : '')
++ (it.g && it.g.length ? (needPick(it)
+? '<div style="margin-top:12px;padding:12px;border-radius:16px;background:#FFF7E6;border:1.5px solid #FCD34D;"><b style="font-size:14px;">📷 幫「' + esc(it.name) + '」選主照片</b><p class="hint" style="margin:4px 0 8px;">下面是官網的照片，點一下就換成那張，換好會自動跳到下一款。</p>'
++ pkGridHTML(it, false)
++ '<button type="button" class="btn btn--ghost btn--full btn--sm" id="pkKeep" style="margin-top:8px;">用現在這張就好</button><p class="msg" id="pkMsg"></p></div>'
+: '<div style="margin-top:12px;padding:12px;border-radius:16px;background:#F0F7FF;border:1.5px solid #BFDBFE;"><b style="font-size:14px;">🖼 上架時要一起帶的照片（<span id="pkN">' + (it.x || []).length + '</span> 張）</b><p class="hint" style="margin:4px 0 8px;">勾的照片會在 🚀 上架時變成商品的其他照片（細節、尺寸圖）。不用存 Cloudflare，上架時才抓。勾完記得按「儲存」。</p>'
++ pkGridHTML(it, true)
++ '<button type="button" class="btn btn--ghost btn--full btn--sm" id="pkMain" style="margin-top:8px;">⭐ 換主照片</button><p class="msg" id="pkMsg"></p></div>') : '')
 + '<div style="margin-top:12px;padding:12px;border-radius:16px;background:#F7F5F8;">'
 + '<div class="row"><div style="flex:1;"><label class="f" style="margin-top:0;">日幣</label><input class="t" id="edJpy" inputmode="numeric" value="' + esc(it.jpy || '') + '"></div>'
 + '<div style="flex:1;"><label class="f" style="margin-top:0;">匯率</label><input class="t" id="edRate" inputmode="decimal" value="' + esc(itemRate(it)) + '"></div></div>'
 + '<div class="row"><div style="flex:1;"><label class="f">倍數</label><input class="t" id="edMult" inputmode="decimal" value="' + esc(itemMult(it)) + '"></div>'
 + '<div style="flex:1;"><label class="f">台幣（自動算，可改）</label><input class="t" id="edPrice" inputmode="numeric" value="' + esc(itemPrice(it) || '') + '"></div></div>'
-+ '<label class="f">🔒 備註（客人頁面不會顯示，上架時會一起帶過去）</label><textarea class="t" id="edANote" style="min-height:70px;" placeholder="例如：在哪買、要注意的地方">' + esc(it.anote || '') + '</textarea>'
++ '<label class="f">🔒 備註（客人頁面不會顯示，上架時會一起帶過去）</label><textarea class="t" id="edANote" style="min-height:70px;" placeholder="例如：要注意的地方">' + esc(it.anote || '') + '</textarea>'
++ '<div class="row"><div style="flex:1;"><label class="f">📍 在哪買（只有後台看得到）</label><input class="t" id="edBs" maxlength="20" placeholder="例如：SNOOPY TOWN" value="' + esc(it.bs || '') + '"></div>'
++ (isGacha(it) ? '' : '<div style="flex:0 0 96px;"><label class="f">日幣</label><select class="t" id="edTx"><option value="">含稅</option><option value="税抜"' + (it.tx === '税抜' ? ' selected' : '') + '>税抜</option></select></div>') + '</div>'
++ (isGacha(it) ? '' : '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;"><input type="checkbox" id="edLx"' + (it.lx ? ' checked' : '') + '> 🏷️ 特選商品（品牌選物）</label>')
++ '</div>'
++ '<div style="margin-top:12px;padding:12px;border-radius:16px;background:#F5F3FF;border:1.5px solid #DDD6FE;"><b style="font-size:14px;">' + (isGacha(it) ? '🎰 扭蛋的每一款' : '🎨 選項（同一款不同顏色／款式）') + '</b>'
++ '<div class="row" style="margin-top:6px;">' + (isGacha(it) ? '' : '<div style="flex:0 0 90px;"><input class="t" id="edOl" maxlength="10" placeholder="款式" value="' + esc(it.ol || defOpts(it).label || '') + '"></div>') + '<div style="flex:1;"><input class="t" id="edOpts" placeholder="' + (isGacha(it) ? '史努比／糊塗塌客／查理布朗' : '沒有就空白；例如：淺藍／象牙白') + '" value="' + esc(defOpts(it).list.join('／')) + '"></div></div>'
++ '<p class="hint" style="margin:4px 0 0;">用「／」分開。上架時會變成客人要選的選項' + (isGacha(it) ? '（前面自動加「不指定」）' : '') + '。</p>'
++ (it.g && it.g.length ? '<div id="opBox"></div>' : '<p class="hint" style="margin:6px 0 0;">這款沒有官網照片清單，選項照片要在上架預覽時補。</p>')
 + '</div>'
 + '<label class="f">名稱（中文）</label><input class="t" id="edName" value="' + esc(it.name) + '">'
 + '<label class="f">日文名稱</label><input class="t" id="edJp" value="' + esc(it.jp) + '">'
@@ -517,27 +567,65 @@ openModal('<h3>✏️ 編輯</h3>'
 + (it.listed ? '<p class="hint" style="margin:6px 0 0;text-align:center;color:var(--ok);">🚀 ' + mdStr(it.listed) + ' 送去上架過</p>' : '')
 + '<button type="button" class="btn btn--danger btn--full" id="edDel" style="margin-top:10px;">🗑 刪除這一款</button>');
 $('edCancel').onclick = closeModal;
+var XSEL = (it.x || []).slice();
+// 🎨 每個選項的照片：先點上面的選項，再點下面的官網照片（點完自動跳下一個還沒配的）
+var OPSEL = Object.assign({}, it.op || {}), OPCUR = '';
+function curOpts(){ return String($('edOpts').value || '').split(/[,，、／\/]/).map(function(s){ return s.trim(); }).filter(function(s){ return s && s !== '不指定'; }).slice(0, 40); }
+function paintOp(){
+if(!$('opBox')) return;
+var os = curOpts();
+if(!os.length){ $('opBox').innerHTML = ''; return; }
+if(!OPCUR || os.indexOf(OPCUR) === -1) OPCUR = os.filter(function(o){ return !OPSEL[o]; })[0] || os[0];
+var done = os.filter(function(o){ return OPSEL[o]; }).length;
+$('opBox').innerHTML = '<p style="margin:10px 0 6px;font-size:13px;font-weight:700;">每個選項的照片（' + done + ' / ' + os.length + '）：先點選項，再點照片</p>'
++ '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' + os.map(function(o){ var on = o === OPCUR, has = !!OPSEL[o]; return '<button type="button" data-opk="' + esc(o) + '" style="display:flex;align-items:center;gap:5px;padding:4px 10px 4px 4px;border-radius:999px;border:2px solid ' + (on ? '#7C3AED' : '#E5E7EB') + ';background:' + (on ? '#EDE9FE' : '#fff') + ';font-size:13px;font-weight:700;">' + (has ? '<img src="' + esc(OPSEL[o] + (OPSEL[o].indexOf('?') === -1 ? '?' : '&') + 'width=80') + '" style="width:26px;height:26px;border-radius:50%;object-fit:cover;background:#fff;">' : '<span style="width:26px;height:26px;border-radius:50%;background:#F3F4F6;display:inline-block;"></span>') + esc(o) + '</button>'; }).join('') + '</div>'
++ '<div id="opGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">' + it.g.map(function(u, i){ var on = OPSEL[OPCUR] === u; return '<button type="button" data-opi="' + i + '" style="padding:0;border:2px solid ' + (on ? '#7C3AED' : '#EEE') + ';border-radius:9px;background:#fff;overflow:hidden;aspect-ratio:1/1;"><img src="' + esc(u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=200') + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;"></button>'; }).join('') + '</div>'
++ '<p class="hint" style="margin:6px 0 0;">配好記得按下面的「儲存」。</p>';
+}
+if($('opBox')){
+$('opBox').onclick = function(e){
+var k = e.target.closest('[data-opk]'); if(k){ OPCUR = k.getAttribute('data-opk'); paintOp(); return; }
+var p = e.target.closest('[data-opi]'); if(!p || !OPCUR) return;
+var u = it.g[Number(p.getAttribute('data-opi'))];
+if(OPSEL[OPCUR] === u) delete OPSEL[OPCUR]; else OPSEL[OPCUR] = u;
+var os = curOpts(), nx = os.filter(function(o){ return !OPSEL[o]; })[0];
+if(OPSEL[OPCUR] && nx) OPCUR = nx;
+paintOp();
+};
+$('edOpts').addEventListener('input', paintOp);
+paintOp();
+}
+// 🖼 已經選好主照片：點官網照片＝勾／取消「上架時一起帶」
+if($('pkGrid') && !needPick(it)) $('pkGrid').onclick = function(e){
+var b = e.target.closest('[data-pk]'); if(!b) return;
+var u = it.g[Number(b.getAttribute('data-pk'))], k = XSEL.indexOf(u);
+if(k === -1){ if(XSEL.length >= 8){ alert('最多 8 張'); return; } XSEL.push(u); } else XSEL.splice(k, 1);
+paintPk(XSEL);
+};
+function paintPk(sel){ document.querySelectorAll('#pkGrid [data-pk]').forEach(function(b){ var k = sel.indexOf(it.g[Number(b.getAttribute('data-pk'))]); b.style.borderColor = k === -1 ? '#EEE' : '#3B82F6'; b.querySelector('.pkn').textContent = k === -1 ? '' : String(k + 1); b.querySelector('.pkn').style.display = k === -1 ? 'none' : ''; }); if($('pkN')) $('pkN').textContent = sel.length; }
+if($('pkGrid') && !needPick(it)) paintPk(XSEL);
+if($('pkMain')) $('pkMain').onclick = function(){ it.x = XSEL.slice(); it.gp = 0; editItem(it.id); };
 // 📷 點官網照片 → 換成這一款的照片 → 存好自動跳下一款待選的
 function nextPick(){ var nx = BOOK.items.filter(function(x){ return x !== it && needPick(x); })[0]; if(nx) setTimeout(function(){ editItem(nx.id); }, 150); else { closeModal(); toast('照片都選好了 👍'); } }
-if($('pkGrid')) $('pkGrid').onclick = async function(e){
+if($('pkGrid') && needPick(it)) $('pkGrid').onclick = async function(e){
 var b = e.target.closest('[data-pk]'); if(!b || this.dataset.busy) return;
 this.dataset.busy = '1'; b.style.borderColor = '#FF4F7B';
 $('pkMsg').style.color = 'var(--text)'; $('pkMsg').textContent = '換照片中…';
 try{
 var d = await fetchPhoto(it.g[Number(b.getAttribute('data-pk'))]);
 if(!d) throw new Error('抓不到這張照片，換一張試試');
-await uploadItemPhoto(it, d); delete it.g; await saveBook(); renderItems(); toast('照片換好了'); nextPick();
+await uploadItemPhoto(it, d); it.gp = 1; await saveBook(); renderItems(); toast('照片換好了'); nextPick();
 }catch(err){ $('pkMsg').style.color = 'var(--bad)'; $('pkMsg').textContent = err.message; delete this.dataset.busy; b.style.borderColor = '#EEE'; }
 };
 if($('pkKeep')) $('pkKeep').onclick = async function(){
-this.disabled = true; delete it.g;
+this.disabled = true; it.gp = 1;
 try{ await saveBook(); renderItems(); nextPick(); }catch(err){ alert('儲存失敗：' + err.message); this.disabled = false; }
 };
 // 選「＋ 新分頁…」：下面直接出現輸入框，可以馬上打字
 $('edChar').onchange = function(){ var on = this.value === '__new'; $('edNewChar').style.display = on ? '' : 'none'; if(on) $('edNewChar').focus(); };
 if($('edDl')) $('edDl').onclick = function(){ downloadPhotos([it], this); };
 // 日幣、匯率、倍數一改，台幣自動重算
-function recalc(){ var p = calcPrice($('edJpy').value, $('edRate').value, $('edMult').value); $('edPrice').value = p || ''; }
+function recalc(){ var gt = isGacha(it) ? GACHA_PRICES[Math.round(Number($('edJpy').value) || 0)] : null; var p = gt ? gt[0] : calcPrice($('edJpy').value, $('edRate').value, $('edMult').value); $('edPrice').value = p || ''; }
 $('edJpy').oninput = recalc; $('edRate').oninput = recalc; $('edMult').oninput = recalc;
 $('edFile').onchange = async function(){
 var f = this.files && this.files[0]; if(!f) return;
@@ -553,7 +641,13 @@ var r = Number($('edRate').value), m = Number($('edMult').value);
 if($('edJpy').value && (!(r > 0) || !(m > 0))){ alert('匯率和倍數要填大於 0 的數字'); return false; }
 it.name = nm.slice(0, 120); it.jp = $('edJp').value.trim().slice(0, 160); it.jpy = Math.round(Number($('edJpy').value) || 0);
 it.rate = r > 0 ? r : FIX_RATE; it.mult = m > 0 ? m : defMult(); it.price = Math.round(Number($('edPrice').value) || 0);
-it.c = ck; it.r = readRoleChecks(); it.note = $('edNote').value.trim().slice(0, 300); it.anote = $('edANote').value.trim().slice(0, 500);
+var os = curOpts();
+if(os.length >= 2){ it.o = os; if(!isGacha(it)) it.ol = (($('edOl') && $('edOl').value) || '款式').trim().slice(0, 10); var nop = {}; os.forEach(function(o){ if(OPSEL[o]) nop[o] = OPSEL[o]; }); it.op = nop; }
+else if(!isGacha(it)){ delete it.o; delete it.ol; delete it.op; }
+it.bs = $('edBs').value.trim().slice(0, 20); if(!it.bs) delete it.bs;
+if($('edLx')){ if($('edLx').checked) it.lx = 1; else delete it.lx; }
+if($('edTx')){ if($('edTx').value) it.tx = $('edTx').value; else delete it.tx; }
+it.c = ck; it.r = readRoleChecks(); if(it.g && it.g.length && !needPick(it)) it.x = XSEL.slice(); it.note = $('edNote').value.trim().slice(0, 300); it.anote = $('edANote').value.trim().slice(0, 500);
 try{ if(m > 0) localStorage.setItem('lastJpyMult', String(m)); }catch(e){}
 return true;
 }
@@ -592,6 +686,20 @@ await removeItems(ids);
 }
 // 勾選的款式 → 變成後台「批次匯入商品」的清單（照片直接用 Cloudflare 上的）
 function toImportItem(it){
+if(isGacha(it)){
+// 🎰 扭蛋：照原本扭蛋的匯入格式（不指定／指定價照定價表、每一款各自的照片）
+var g = { name: it.name, sub: it.note || '', jpy: it.jpy || 0 };
+var gt = GACHA_PRICES[it.jpy];
+var p0 = itemPrice(it); if(p0) g.price = p0;
+if(gt) g.pickPrice = gt[1];
+if(it.v) g.cover = fullUrl(it);
+if(it.o && it.o.length){ g.options = it.o.slice(); g.photos = {}; it.o.forEach(function(o){ if(it.op && it.op[o]) g.photos[o] = it.op[o]; }); }
+if(it.x && it.x.length) g.extraPhotos = it.x.slice(0, 8);
+if(it.bs) g.buyStore = it.bs;
+var gn = [it.anote || '', '❤️ 圖鑑「' + BOOK.title + '」' + (HEARTS[it.id] || 0) + ' 人想要', it.jp ? '日文：' + it.jp : ''].filter(Boolean).join('\n');
+if(gn) g.adminNote = gn;
+return g;
+}
 var o = { type: 'item', name: it.name, sub: it.note || '', category: charName(it.c) || BOOK.title };
 // 補充說明裡有「款式：A／B／C」（或 顏色／角色／尺寸）→ 上架時自動變成客人可以選的選項，那一行不放進說明
 var lines = String(it.note || '').split('\n'), keep = [];
@@ -602,9 +710,15 @@ if(m && opts.length >= 2 && !o.options){ o.optionLabel = m[1]; o.options = opts;
 else keep.push(ln);
 });
 o.sub = keep.join('\n').trim();
+if(it.o && it.o.length){ o.options = it.o.slice(); o.optionLabel = it.ol || o.optionLabel || '款式'; }
+if(o.options){ var pm = {}; o.options.forEach(function(k){ if(it.op && it.op[k]) pm[k] = it.op[k]; }); if(Object.keys(pm).length) o.photos = pm; }
+if(it.bs) o.buyStore = it.bs;
+if(it.lx) o.luxury = true;
+if(it.tx) o.tax = it.tx;
 if(it.jpy) o.jpy = it.jpy;
 var p = itemPrice(it); if(p) o.price = p;
 if(it.v) o.cover = fullUrl(it);
+if(it.x && it.x.length) o.extraPhotos = it.x.slice(0, 8);
 var an = [it.anote || '', '❤️ 圖鑑「' + BOOK.title + '」' + (HEARTS[it.id] || 0) + ' 人想要', it.jp ? '日文：' + it.jp : '', it.jpy ? '¥' + it.jpy + ' × ' + itemRate(it) + ' × ' + itemMult(it) : ''].filter(Boolean).join('\n');
 if(an) o.adminNote = an;
 return o;
