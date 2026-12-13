@@ -63,7 +63,7 @@ textarea.code{ font-family:ui-monospace,Menlo,monospace; font-size:12.5px; min-h
 .items .it .ed{ border:1.5px solid var(--line); background:#fff; border-radius:999px; padding:5px 9px; font-size:12.5px; }
 .selbar{ position:sticky; bottom:calc(10px + env(safe-area-inset-bottom)); z-index:9; background:var(--ink); color:#fff; border-radius:18px; padding:10px 12px; display:none; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
 .selbar.is-on{ display:flex; }
-.selbar span{ flex:1; font-size:13px; font-weight:700; }
+.selbar span{ flex:1 1 auto; white-space:nowrap; font-size:13px; font-weight:700; }
 .modal{ position:fixed; inset:0; z-index:30; background:rgba(10,11,16,.55); display:none; align-items:flex-end; justify-content:center; }
 .modal.is-open{ display:flex; }
 .modal .box{ background:#fff; width:100%; max-width:620px; max-height:88vh; overflow:auto; border-radius:22px 22px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom)); }
@@ -93,7 +93,7 @@ var CDN = 'https://shiro-img.odelia16209.workers.dev/';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
 var MEMBER_API_URL = SUPABASE_URL + '/functions/v1/member-api';
-var ID_TOKEN = '', BOOKS = [], BOOK = null, HEARTS = {}, FILTER = '', SORT = 'default', SEL = {}, WORKING = false, SEARCH = '', ROLEF = '', IS_OWNER = false;
+var ID_TOKEN = '', BOOKS = [], BOOK = null, HEARTS = {}, FILTER = '', SORT = 'default', SEL = {}, WORKING = false, SEARCH = '', ROLEF = '', IS_OWNER = false, RANK = [], RSEL = {}, RONLY = 'todo', RBOOK = '';
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function fmt(n){ return Number(n || 0).toLocaleString('en-US'); }
@@ -196,7 +196,7 @@ if(btn){ btn.disabled = true; btn.textContent = '準備照片中…'; }
 try{
 var files = [];
 for(var i = 0; i < items.length; i++){
-var r = await fetch(fullUrl(items[i]), { cache: 'no-store' });
+var r = await fetch(items[i]._u || fullUrl(items[i]), { cache: 'no-store' });
 if(!r.ok) continue;
 var b = await r.blob();
 var nm = (items[i].name || 'photo').replace(/[\\/:*?"<>|（）()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'photo';
@@ -208,7 +208,7 @@ try{ await navigator.share({ files: files }); }
 catch(e){ if(e && e.name !== 'AbortError') throw e; }
 }else{
 // 不能用分享選單（例如電腦）：一張一張開新視窗，長按或右鍵存檔
-items.forEach(function(it){ window.open(fullUrl(it), '_blank'); });
+items.forEach(function(it){ window.open(it._u || fullUrl(it), '_blank'); });
 }
 }catch(e){ alert('下載失敗：' + e.message + '\n也可以長按編輯畫面上的大圖，選「儲存到照片」。'); }
 if(btn){ btn.disabled = false; btn.textContent = old; }
@@ -224,8 +224,10 @@ $('backBtn').style.display = 'none'; $('homeBtn').style.display = ''; $('topTitl
 $('view').innerHTML = (IS_OWNER
 ? '<div class="card"><p class="hint">把一整個系列放成圖鑑：客人看圖按 ❤️、按 💬 私訊問。圖鑑和照片都放在 Cloudflare，打開這一頁、客人來看圖鑑，幾乎都不用 Supabase 流量。</p><button type="button" class="btn btn--pink btn--full" id="newBookBtn">＋ 新增圖鑑</button></div>'
 : '<div class="card"><p class="hint">👋 小幫手模式：可以分享圖鑑、搜尋商品、看日幣和台幣定價、看誰按了 ❤️、下載照片。新增、修改、刪除只有老闆可以。</p></div>')
++ '<div class="card"><button type="button" class="btn btn--pink btn--full" id="rankBtn">🔥 熱度總排行（全部圖鑑一起看）</button><p class="hint" style="margin:8px 0 0;">所有圖鑑有人按 ❤️ 的商品，依人數排好；可以直接勾選上架。</p></div>'
 + '<div class="card books" id="bookList"><p class="hint">讀取中…</p></div>';
 if($('newBookBtn')) $('newBookBtn').addEventListener('click', newBook);
+$('rankBtn').addEventListener('click', showRank);
 try{
 var idx = await getJson('catalog/index.json');
 BOOKS = (idx && idx.books) || [];
@@ -574,9 +576,15 @@ if(an) o.adminNote = an;
 return o;
 }
 // 🚀 上架：選要上架到哪裡 → 帶著清單打開後台的「批次匯入商品」（已經貼好，選專區按預覽就好）
+function withBook(bk, hs, fn){ var ob = BOOK, oh = HEARTS; BOOK = bk; HEARTS = hs || {}; try{ return fn(); } finally{ BOOK = ob; HEARTS = oh; } }
 function launchItems(ids){
 var items = BOOK.items.filter(function(it){ return ids.indexOf(it.id) !== -1; });
-if(!items.length) return;
+launchEntries(items.map(function(it){ return { bk: BOOK, hs: HEARTS, it: it }; }));
+}
+// 可以同時上架好幾本圖鑑的商品（熱度總排行用）
+function launchEntries(entries){
+if(!entries.length) return;
+var items = entries.map(function(e){ return e.it; });
 openModal('<h3>🚀 上架 ' + items.length + ' 款</h3><p class="hint">要上架到哪裡？按下去會打開後台的「📥 批次匯入商品」，清單已經貼好，再選好專區、按「預覽」確認價格就可以匯入。</p>'
 + items.slice(0, 6).map(function(it){ return '<p style="margin:0 0 4px;font-size:13px;">・' + esc(it.name) + (it.jpy ? '　¥' + fmt(it.jpy) + ' → NT$' + fmt(itemPrice(it)) : '') + '</p>'; }).join('') + (items.length > 6 ? '<p class="hint">…還有 ' + (items.length - 6) + ' 款</p>' : '')
 + '<button type="button" class="btn btn--pink btn--full" data-launchto="live" style="margin-top:12px;">⚡ 限時連線專區</button>'
@@ -587,33 +595,39 @@ document.querySelectorAll('[data-launchto]').forEach(function(b){
 b.onclick = async function(){
 var mode = this.getAttribute('data-launchto');
 this.disabled = true; this.textContent = '準備中…';
-var text = JSON.stringify(items.map(toImportItem), null, 2);
+var text = JSON.stringify(entries.map(function(e){ return withBook(e.bk, e.hs, function(){ return toImportItem(e.it); }); }), null, 2);
 try{ localStorage.setItem('catalogToImport', JSON.stringify({ mode: mode, text: text, n: items.length, t: Date.now() })); }
 catch(e){ alert('手機空間不足，改用「📋 複製」貼到後台'); closeModal(); return; }
 var now = Date.now(); items.forEach(function(it){ it.listed = now; });
-try{ await saveBook(); }catch(e){}
+var bks = []; entries.forEach(function(e){ if(bks.indexOf(e.bk) === -1) bks.push(e.bk); });
+for(var i = 0; i < bks.length; i++){ try{ await api('admin-catalog-save-book', { book: bks[i] }, 60000); }catch(e){} }
 location.href = '/?view=admin';
 };
 });
 }
 async function copySelected(){
 var items = BOOK.items.filter(function(it){ return SEL[it.id]; });
+copyEntries(items.map(function(it){ return { bk: BOOK, hs: HEARTS, it: it }; }));
+}
+async function copyEntries(entries){
+var items = entries.map(function(e){ return e.it; });
 if(!items.length) return;
-var out = items.map(toImportItem);
+var out = entries.map(function(e){ return withBook(e.bk, e.hs, function(){ return toImportItem(e.it); }); });
 var txt = JSON.stringify(out, null, 2);
 var ok = false;
 try{ await navigator.clipboard.writeText(txt); ok = true; }catch(e){}
 openModal('<h3>📋 上架清單（' + items.length + ' 款）</h3><p class="hint">' + (ok ? '✅ 已經複製好了。' : '請長按下面全選、複製。') + '到後台「限時連線」或「商品」→「📥 批次匯入商品」貼上，確認價格、分類後再匯入。</p><textarea class="t code" readonly style="min-height:240px;">' + esc(txt) + '</textarea><button type="button" class="btn btn--full" style="margin-top:10px;" id="cpClose">關閉</button>');
 $('cpClose').onclick = closeModal;
 }
-async function showUsers(id){
-var it = BOOK.items.filter(function(x){ return x.id === id; })[0]; if(!it) return;
+async function showUsers(id, bk, hs){
+bk = bk || BOOK; hs = hs || HEARTS;
+var it = bk.items.filter(function(x){ return x.id === id; })[0]; if(!it) return;
 openModal('<h3>❤️ ' + esc(it.name) + '</h3><div class="users" id="usersBox"><p class="hint">讀取中…</p></div><button type="button" class="btn btn--full" style="margin-top:12px;" id="uClose">關閉</button>');
 $('uClose').onclick = closeModal;
 try{
-var r = await api('admin-catalog-hearts-users', { bookId: BOOK.id, itemId: id });
+var r = await api('admin-catalog-hearts-users', { bookId: bk.id, itemId: id });
 var us = r.users || [];
-if(typeof HEARTS[id] !== 'number' || HEARTS[id] !== us.length){ if(us.length) HEARTS[id] = us.length; else delete HEARTS[id]; }
+if(typeof hs[id] !== 'number' || hs[id] !== us.length){ if(us.length) hs[id] = us.length; else delete hs[id]; }
 $('usersBox').innerHTML = us.length ? us.map(function(u){ var d = new Date(u.at); return '<div><b>' + esc(u.name) + '</b><small>' + (d.getMonth() + 1) + '/' + d.getDate() + '</small></div>'; }).join('') : '<p class="hint">還沒有人按愛心</p>';
 }catch(e){ $('usersBox').innerHTML = '<p class="msg" style="color:var(--bad);">讀取失敗：' + esc(e.message) + '</p>'; }
 }
@@ -793,10 +807,76 @@ $('shClose').onclick = closeModal;
 }catch(e){ alert('分享失敗：' + e.message); }
 if(btn){ btn.disabled = false; btn.textContent = old; }
 }
+// ---------- 🔥 熱度總排行：所有圖鑑一起看（全部從 Cloudflare 讀，不用 Supabase） ----------
+async function showRank(){
+BOOK = null; RSEL = {};
+$('backBtn').style.display = ''; $('homeBtn').style.display = 'none'; $('topTitle').textContent = '🔥 熱度總排行';
+$('view').innerHTML = '<div class="card"><p class="hint">讀取所有圖鑑中…</p></div>';
+var list = [];
+try{
+var idx = await getJson('catalog/index.json');
+var books = (idx && idx.books) || [];
+var got = await Promise.all(books.map(async function(b){
+try{ var bk = await getJson('catalog/book-' + b.id + '.json'); var hs = (await getJson('catalog/hearts-' + b.id + '.json')) || {}; return bk ? { bk: bk, hs: hs } : null; }catch(e){ return null; }
+}));
+got.forEach(function(g){
+if(!g) return; g.bk.items = g.bk.items || []; g.bk.chars = g.bk.chars || []; g.bk.roles = g.bk.roles || [];
+g.bk.items.forEach(function(it){ var n = g.hs[it.id] || 0; if(n > 0) list.push({ bk: g.bk, hs: g.hs, it: it, n: n }); });
+});
+}catch(e){ $('view').innerHTML = '<div class="card"><p class="msg" style="color:var(--bad);">讀取失敗：' + esc(e.message) + '</p></div>'; return; }
+list.sort(function(a, b){ return b.n - a.n; });
+RANK = list;
+var total = 0; list.forEach(function(x){ total += x.n; });
+var bookIds = []; list.forEach(function(x){ if(bookIds.indexOf(x.bk) === -1) bookIds.push(x.bk); });
+if(RBOOK && !bookIds.some(function(b){ return b.id === RBOOK; })) RBOOK = '';
+$('view').innerHTML = '<div class="card items"><h2>🔥 有人收藏的商品（' + list.length + ' 款・❤️ 共 ' + total + '）</h2>'
++ '<div class="chips" id="rkOnly"></div><div class="chips" id="rkBooks"></div>'
++ '<div class="row" style="margin-bottom:6px;"><button type="button" class="btn btn--ghost btn--sm" id="rkAll">☑️ 全選這頁</button></div>'
++ '<div id="rkList"></div>'
++ '<div class="selbar" id="rkBar"><span id="rkText"></span>' + (IS_OWNER ? '<button type="button" class="btn btn--pink btn--sm" id="rkLaunch">🚀 上架</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="rkDl">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="rkCopy">📋 複製</button><button type="button" class="btn btn--ghost btn--sm" id="rkClear">取消</button></div></div>';
+$('rkBooks').innerHTML = bookIds.length > 1 ? '<button type="button" class="chip' + (!RBOOK ? ' is-on' : '') + '" data-rkb="">全部圖鑑</button>' + bookIds.map(function(b){ return '<button type="button" class="chip' + (RBOOK === b.id ? ' is-on' : '') + '" data-rkb="' + esc(b.id) + '">' + esc(b.title) + '</button>'; }).join('') : '';
+$('rkAll').onclick = function(){ rankVisible().forEach(function(x){ RSEL[x.bk.id + '/' + x.it.id] = 1; }); renderRank(); };
+$('rkClear').onclick = function(){ RSEL = {}; renderRank(); };
+if($('rkLaunch')) $('rkLaunch').onclick = function(){ launchEntries(rankSelected()); };
+$('rkCopy').onclick = function(){ copyEntries(rankSelected()); };
+$('rkDl').onclick = function(){
+var sel = rankSelected();
+if(sel.length > 20){ alert('一次最多下載 20 張，請少勾一點'); return; }
+downloadPhotos(sel.map(function(x){ return { name: x.it.name, v: x.it.v, _u: withBook(x.bk, x.hs, function(){ return fullUrl(x.it); }) }; }), this);
+};
+renderRank();
+}
+function rankVisible(){
+return RANK.filter(function(x){ return (RONLY !== 'todo' || !x.it.listed) && (!RBOOK || x.bk.id === RBOOK); });
+}
+function rankSelected(){ return RANK.filter(function(x){ return RSEL[x.bk.id + '/' + x.it.id]; }); }
+function renderRank(){
+var todo = RANK.filter(function(x){ return !x.it.listed; }).length;
+$('rkOnly').innerHTML = '<button type="button" class="chip' + (RONLY === 'todo' ? ' is-on' : '') + '" data-rko="todo">還沒上架 ' + todo + '</button>'
++ '<button type="button" class="chip' + (RONLY === 'all' ? ' is-on' : '') + '" data-rko="all">全部 ' + RANK.length + '</button>';
+var list = rankVisible();
+$('rkList').innerHTML = list.length ? list.map(function(x, i){
+var it = x.it, key = x.bk.id + '/' + it.id, th = withBook(x.bk, x.hs, function(){ return thumbUrl(it); }), p = itemPrice(it);
+return '<div class="it"><input type="checkbox" data-rsel="' + esc(key) + '"' + (RSEL[key] ? ' checked' : '') + '>'
++ (th ? '<img src="' + esc(th) + '" alt="" loading="lazy">' : '<span class="ph">沒有照片</span>')
++ '<div class="tx"><b>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] + ' ' : '') + esc(it.name) + '</b><small>📚 ' + esc(x.bk.title) + (it.jpy ? '・¥' + fmt(it.jpy) : '') + (p ? '・NT$' + fmt(p) : '') + '</small>'
++ (it.anote ? '<small style="color:#3730A3;">🔒 ' + esc(it.anote.split('\n')[0]).slice(0, 40) + '</small>' : '')
++ (it.listed ? '<small style="color:var(--ok);font-weight:700;">🚀 已送去上架 ' + mdStr(it.listed) + '</small>' : '') + '</div>'
++ '<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;"><button type="button" class="hn" data-rusers="' + esc(key) + '">❤️ ' + x.n + '</button>'
++ (IS_OWNER ? '<button type="button" class="btn btn--pink btn--sm" data-rlaunch="' + esc(key) + '">🚀 上架</button>' : '') + '</div></div>';
+}).join('') : '<p class="hint" style="margin:6px 0 0;">' + (RANK.length ? '有收藏的都已經送去上架了 👍（點「全部」可以看）' : '目前還沒有人按 ❤️') + '</p>';
+updateRankBar();
+}
+function updateRankBar(){ var n = Object.keys(RSEL).length; $('rkBar').classList.toggle('is-on', n > 0); $('rkText').textContent = '已勾 ' + n + ' 款'; }
+function rankByKey(key){ return RANK.filter(function(x){ return x.bk.id + '/' + x.it.id === key; })[0]; }
 // ---------- 點擊 ----------
 document.addEventListener('click', function(e){
 var t = e.target; if(!t || !t.closest) return;
 var b = t.closest('[data-book]'); if(b){ openBook(b.getAttribute('data-book')); return; }
+var rko = t.closest('[data-rko]'); if(rko){ RONLY = rko.getAttribute('data-rko'); renderRank(); return; }
+var rkb = t.closest('[data-rkb]'); if(rkb){ RBOOK = rkb.getAttribute('data-rkb'); document.querySelectorAll('[data-rkb]').forEach(function(c){ c.classList.toggle('is-on', c.getAttribute('data-rkb') === RBOOK); }); renderRank(); return; }
+var rku = t.closest('[data-rusers]'); if(rku){ var x = rankByKey(rku.getAttribute('data-rusers')); if(x) showUsers(x.it.id, x.bk, x.hs); return; }
+var rkl = t.closest('[data-rlaunch]'); if(rkl){ var y = rankByKey(rkl.getAttribute('data-rlaunch')); if(y && IS_OWNER) launchEntries([y]); return; }
 var s = t.closest('[data-share]'); if(s){ shareBook(s.getAttribute('data-share'), s); return; }
 if(!IS_OWNER && t.closest('[data-rename],[data-delchar],[data-rrename],[data-rdel],[data-launch]')) return;
 var rn = t.closest('[data-rename]'); if(rn){ renameChar(rn.getAttribute('data-rename')); return; }
@@ -812,6 +892,7 @@ if(t === $('modal')) closeModal();
 });
 document.addEventListener('change', function(e){
 var t = e.target; if(!t || !t.getAttribute) return;
+var rk = t.getAttribute('data-rsel'); if(rk){ if(t.checked) RSEL[rk] = 1; else delete RSEL[rk]; updateRankBar(); return; }
 var id = t.getAttribute('data-sel'); if(!id) return;
 if(t.checked) SEL[id] = 1; else delete SEL[id];
 updateSelbar();
