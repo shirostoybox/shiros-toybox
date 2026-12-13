@@ -60,6 +60,9 @@ button{ font-family:inherit; }
 .ph{ position:relative; aspect-ratio:1/1; background:#F1EEF0; }
 .ph img{ width:100%; height:100%; object-fit:contain; display:block; background:#fff; }
 .ph .noimg{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--muted); }
+.ph .newtag{ position:absolute; right:8px; top:8px; background:#FF4F7B; color:#fff; font-size:11.5px; font-weight:900; padding:4px 9px; border-radius:999px; box-shadow:0 2px 8px rgba(255,79,123,.35); }
+.bk{ position:relative; }
+.bk .newb{ position:absolute; right:6px; top:6px; background:#FF4F7B; color:#fff; font-size:10.5px; font-weight:900; padding:2px 7px; border-radius:999px; }
 .ph .ctag{ position:absolute; left:8px; top:8px; background:rgba(23,26,36,.78); color:#fff; font-size:11px; font-weight:700; padding:3px 8px; border-radius:999px; max-width:80%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .info{ padding:10px 10px 4px; flex:1; }
 .info b{ display:block; font-size:13.5px; line-height:1.45; font-weight:700; }
@@ -195,11 +198,17 @@ var rl = roles.filter(function(r){ return rc[r.k]; });
 
 $('roleChips').innerHTML = rl.length ? '<button type="button" class="chip' + (!ROLE ? ' is-on' : '') + '" data-r="">全部角色</button>' + rl.map(function(r){ return '<button type="button" class="chip' + (ROLE === r.k ? ' is-on' : '') + '" data-r="' + esc(r.k) + '">' + esc(r.name) + '<small>' + rc[r.k] + '</small></button>'; }).join('') : '';
 }
+// 🆕 加進圖鑑 2 天內＝新上架：排最前面＋粉紅標籤
+var NEW_MS = 2 * 24 * 3600 * 1000;
+function isNew(it){ return !!(it && it.t && Date.now() - it.t < NEW_MS); }
+function bookIsNew(b){ var t = Number(b.newest) || 0; return !!(t && Date.now() - t < NEW_MS); }
 function buildList(){
 var list = (BOOK.items || []).filter(function(it){ return (!CHAR || it.c === CHAR) && hasRole(it, ROLE) && (!ONLY_MINE || MINE[it.id]); });
-if(SORT === 'hot'){
 var order = {}; (BOOK.items || []).forEach(function(it, i){ order[it.id] = i; });
+if(SORT === 'hot'){
 list = list.slice().sort(function(a, b){ return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || order[a.id] - order[b.id]; });
+}else{
+list = list.slice().sort(function(a, b){ return (isNew(b) - isNew(a)) || order[a.id] - order[b.id]; });
 }
 LIST = list; SHOWN = 0;
 $('grid').innerHTML = '';
@@ -217,7 +226,7 @@ showMore();
 function cardHTML(it){
 var on = !!MINE[it.id], n = HEARTS[it.id] || 0, th = thumbUrl(it), cn = '';
 return '<div class="card" data-id="' + esc(it.id) + '">'
-+ '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
++ '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (isNew(it) ? '<span class="newtag">🆕 新上架</span>' : '') + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
 + '<div class="info" data-open="' + esc(it.id) + '"><b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '') + priceHTML(it) + '</div>'
 + '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 收藏<span class="n">' + (n ? n : '') + '</span></button>'
 + '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>'
@@ -300,7 +309,7 @@ return BOOKS_ALL.map(function(b){
 var on = BOOK && b.id === BOOK.id;
 return '<a href="/catalog.html?b=' + encodeURIComponent(b.id) + '" style="display:flex;gap:12px;align-items:center;padding:10px;margin-bottom:10px;border-radius:16px;border:1.5px solid ' + (on ? '#FFC2D3' : 'var(--line)') + ';background:' + (on ? 'var(--pink-soft)' : '#fff') + ';text-decoration:none;color:var(--text);">'
 + (b.thumb ? '<img src="' + esc(CDN + b.thumb) + '" alt="" style="width:64px;height:64px;border-radius:12px;object-fit:contain;background:#fff;flex:0 0 auto;">' : '<span style="width:64px;height:64px;border-radius:12px;background:#F1EEF0;flex:0 0 auto;"></span>')
-+ '<span style="flex:1;min-width:0;"><b style="display:block;font-size:15px;">' + esc(b.title) + '</b><small style="color:var(--muted);">' + (b.count || 0) + ' 款' + (on ? '・正在看' : '') + '</small></span><span style="color:var(--muted);font-size:18px;">›</span></a>';
++ '<span style="flex:1;min-width:0;"><b style="display:block;font-size:15px;">' + (bookIsNew(b) ? '<span style="color:#E0335F;">🆕 </span>' : '') + esc(b.title) + '</b><small style="color:var(--muted);">' + (b.count || 0) + ' 款' + (on ? '・正在看' : '') + '</small></span><span style="color:var(--muted);font-size:18px;">›</span></a>';
 }).join('') || '<p style="color:var(--muted);">目前沒有其他圖鑑</p>';
 }
 function bookCardsHTML(){
@@ -308,7 +317,7 @@ return BOOKS_ALL.map(function(b){
 var on = BOOK && b.id === BOOK.id;
 return '<a class="bk' + (on ? ' is-on' : '') + '" href="/catalog.html?b=' + encodeURIComponent(b.id) + '">'
 + (b.thumb ? '<img src="' + esc(CDN + b.thumb) + '" alt="" loading="lazy">' : '<span class="ph0"></span>')
-+ '<b>' + esc(b.title) + '</b><small>' + (on ? '正在看・' : '') + (b.count || 0) + ' 款</small></a>';
++ (bookIsNew(b) ? '<span class="newb">🆕 NEW</span>' : '') + '<b>' + esc(b.title) + '</b><small>' + (on ? '正在看・' : '') + (b.count || 0) + ' 款</small></a>';
 }).join('');
 }
 function renderBookStrips(){
@@ -316,8 +325,8 @@ var many = BOOKS_ALL.length > 1;
 $('heroBooks').style.display = many ? '' : 'none';
 $('endBooks').style.display = many ? '' : 'none';
 if(!many) return;
-// 正在看的那本排第一個
-BOOKS_ALL.sort(function(a, b){ return (b.id === BOOK.id) - (a.id === BOOK.id); });
+// 正在看的那本排第一個，接著是 2 天內有新上架的
+BOOKS_ALL.sort(function(a, b){ return (b.id === BOOK.id) - (a.id === BOOK.id) || bookIsNew(b) - bookIsNew(a); });
 $('heroBooksRow').innerHTML = bookCardsHTML();
 $('endBooksRow').innerHTML = BOOKS_ALL.filter(function(b){ return b.id !== BOOK.id; }).length ? bookCardsHTML() : '';
 }
@@ -388,7 +397,8 @@ if(CHAR.charAt(0) === 'r'){ ROLE = (BOOK.roles || []).some(function(c){ return c
 if(CHAR && !(BOOK.chars || []).some(function(c){ return c.k === CHAR; })) CHAR = '';
 document.title = '❤️ ' + (ROLE ? roleName(ROLE) + '｜' : CHAR ? charName(CHAR) + '｜' : '') + BOOK.title + '｜四郎玩具箱';
 $('bookTitle').textContent = BOOK.title;
-$('bookSub').textContent = (BOOK.sub ? BOOK.sub + '\n' : '') + '共 ' + BOOK.items.length + ' 款';
+var nNew = BOOK.items.filter(isNew).length;
+$('bookSub').textContent = (BOOK.sub ? BOOK.sub + '\n' : '') + '共 ' + BOOK.items.length + ' 款' + (nNew ? '・🆕 ' + nNew + ' 款新上架' : '');
 renderChips(); buildList();
 $('booksBtn').style.display = BOOKS_ALL.filter(function(b){ return b.id !== BOOK.id; }).length ? '' : 'none';
 renderBookStrips();
