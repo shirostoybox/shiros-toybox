@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/g/:book/:ch",
+      "destination": "/api/p?book=:book&ch=:ch"
+    },
+    {
+      "source": "/g/:book",
+      "destination": "/api/p?book=:book"
+    },
+    {
       "source": "/s/:ids",
       "destination": "/api/p?pick=:ids"
     },
