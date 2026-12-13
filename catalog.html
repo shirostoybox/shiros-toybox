@@ -23,6 +23,20 @@ button{ font-family:inherit; }
 .hero h1{ margin:6px 0 6px; font-size:23px; line-height:1.3; font-weight:900; }
 .hero p{ margin:0; font-size:13px; line-height:1.6; color:#C9CCD6; white-space:pre-line; }
 .hero .tip{ margin-top:12px; padding:10px 12px; border-radius:14px; background:rgba(255,79,123,.14); color:#FFD3DF; font-size:12.5px; line-height:1.6; }
+.books{ margin-top:14px; }
+.books .lbl{ font-size:12.5px; font-weight:700; color:#FFB3C6; margin:0 0 8px; }
+.books .row{ display:flex; gap:10px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+.books .row::-webkit-scrollbar{ display:none; }
+.bk{ flex:0 0 auto; width:116px; text-decoration:none; color:#fff; background:rgba(255,255,255,.08); border:1.5px solid rgba(255,255,255,.14); border-radius:16px; padding:8px; }
+.bk.is-on{ background:var(--pink); border-color:var(--pink); }
+.bk img, .bk .ph0{ display:block; width:100%; aspect-ratio:1/1; object-fit:contain; background:#fff; border-radius:11px; }
+.bk b{ display:block; margin-top:6px; font-size:13.5px; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bk small{ display:block; font-size:11.5px; color:rgba(255,255,255,.75); }
+.endbooks{ padding:4px 14px 18px; }
+.endbooks h3{ margin:0 0 10px; font-size:15px; }
+.endbooks .row{ display:flex; gap:10px; overflow-x:auto; scrollbar-width:none; }
+.endbooks .bk{ color:var(--text); background:#fff; border-color:var(--line); }
+.endbooks .bk small{ color:var(--muted); }
 .bar{ position:sticky; top:0; z-index:5; background:rgba(246,243,245,.96); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); padding:10px 0 8px; border-bottom:1px solid var(--line); }
 .chips{ display:flex; gap:8px; overflow-x:auto; padding:0 14px 4px; scrollbar-width:none; }
 .chips::-webkit-scrollbar{ display:none; }
@@ -83,6 +97,7 @@ button{ font-family:inherit; }
 <h1 id="bookTitle"></h1>
 <p id="bookSub"></p>
 <div class="tip">看到喜歡的按 <b>❤️ 想要</b>，按的人越多越會優先開放喊單；想問價格按 <b>💬 問問</b> 直接私訊我們 ♡</div>
+<div class="books" id="heroBooks" style="display:none;"><p class="lbl">📚 還有這些圖鑑，點一下切換</p><div class="row" id="heroBooksRow"></div></div>
 </div>
 <div class="bar">
 <div class="chips" id="chips"></div>
@@ -96,6 +111,7 @@ button{ font-family:inherit; }
 <div class="grid" id="grid"></div>
 <div class="more" id="more"></div>
 <div class="empty" id="empty" style="display:none;"></div>
+<div class="endbooks" id="endBooks" style="display:none;"><h3>📚 看看其他圖鑑</h3><div class="row" id="endBooksRow"></div></div>
 <div class="foot">四郎玩具箱・<a href="https://liff.line.me/2011208900-FRP3QI9Q">逛逛正在開放喊單的商品 ›</a></div>
 </div>
 <div class="viewer" id="viewer">
@@ -277,6 +293,24 @@ return '<a href="/catalog.html?b=' + encodeURIComponent(b.id) + '" style="displa
 + '<span style="flex:1;min-width:0;"><b style="display:block;font-size:15px;">' + esc(b.title) + '</b><small style="color:var(--muted);">' + (b.count || 0) + ' 款' + (on ? '・正在看' : '') + '</small></span><span style="color:var(--muted);font-size:18px;">›</span></a>';
 }).join('') || '<p style="color:var(--muted);">目前沒有其他圖鑑</p>';
 }
+function bookCardsHTML(){
+return BOOKS_ALL.map(function(b){
+var on = BOOK && b.id === BOOK.id;
+return '<a class="bk' + (on ? ' is-on' : '') + '" href="/catalog.html?b=' + encodeURIComponent(b.id) + '">'
++ (b.thumb ? '<img src="' + esc(CDN + b.thumb) + '" alt="" loading="lazy">' : '<span class="ph0"></span>')
++ '<b>' + esc(b.title) + '</b><small>' + (on ? '正在看・' : '') + (b.count || 0) + ' 款</small></a>';
+}).join('');
+}
+function renderBookStrips(){
+var many = BOOKS_ALL.length > 1;
+$('heroBooks').style.display = many ? '' : 'none';
+$('endBooks').style.display = many ? '' : 'none';
+if(!many) return;
+// 正在看的那本排第一個
+BOOKS_ALL.sort(function(a, b){ return (b.id === BOOK.id) - (a.id === BOOK.id); });
+$('heroBooksRow').innerHTML = bookCardsHTML();
+$('endBooksRow').innerHTML = BOOKS_ALL.filter(function(b){ return b.id !== BOOK.id; }).length ? bookCardsHTML() : '';
+}
 function openBooks(){ $('booksList').innerHTML = booksListHTML(); $('booksSheet').classList.add('is-open'); }
 // ---------- 開始 ----------
 async function loadBook(){
@@ -334,6 +368,7 @@ $('bookTitle').textContent = BOOK.title;
 $('bookSub').textContent = (BOOK.sub ? BOOK.sub + '\n' : '') + '共 ' + BOOK.items.length + ' 款';
 renderChips(); buildList();
 $('booksBtn').style.display = BOOKS_ALL.filter(function(b){ return b.id !== BOOK.id; }).length ? '' : 'none';
+renderBookStrips();
 $('loading').style.display = 'none'; $('app').style.display = '';
 await loginP;
 buildList();
