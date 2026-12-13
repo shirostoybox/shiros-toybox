@@ -427,6 +427,7 @@ openModal('<h3>✏️ 編輯</h3>'
 + '<label class="f">名稱（中文）</label><input class="t" id="edName" value="' + esc(it.name) + '">'
 + '<label class="f">日文名稱</label><input class="t" id="edJp" value="' + esc(it.jp) + '">'
 + '<label class="f">分頁</label><select class="t" id="edChar"><option value="">（沒有分頁）</option>' + BOOK.chars.map(function(c){ return '<option value="' + esc(c.k) + '"' + (c.k === it.c ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '<option value="__new">＋ 新分頁…</option></select>'
++ '<input class="t" id="edNewChar" placeholder="輸入新分頁名稱，例如：史努比" style="display:none;margin-top:8px;">'
 + '<label class="f">補充說明（客人點開會看到）</label><textarea class="t" id="edNote" style="min-height:70px;">' + esc(it.note) + '</textarea>'
 + '<p class="msg" id="edMsg"></p>'
 + '<div class="row" style="margin-top:10px;"><button type="button" class="btn" id="edSave" style="flex:1;">儲存</button><button type="button" class="btn btn--ghost" id="edCancel">取消</button></div>'
@@ -434,6 +435,8 @@ openModal('<h3>✏️ 編輯</h3>'
 + (it.listed ? '<p class="hint" style="margin:6px 0 0;text-align:center;color:var(--ok);">🚀 ' + mdStr(it.listed) + ' 送去上架過</p>' : '')
 + '<button type="button" class="btn btn--danger btn--full" id="edDel" style="margin-top:10px;">🗑 刪除這一款</button>');
 $('edCancel').onclick = closeModal;
+// 選「＋ 新分頁…」：下面直接出現輸入框，可以馬上打字
+$('edChar').onchange = function(){ var on = this.value === '__new'; $('edNewChar').style.display = on ? '' : 'none'; if(on) $('edNewChar').focus(); };
 if($('edDl')) $('edDl').onclick = function(){ downloadPhotos([it], this); };
 // 日幣、匯率、倍數一改，台幣自動重算
 function recalc(){ var p = calcPrice($('edJpy').value, $('edRate').value, $('edMult').value); $('edPrice').value = p || ''; }
@@ -447,7 +450,7 @@ catch(e){ $('edMsg').style.color = 'var(--bad)'; $('edMsg').textContent = '照�
 function readForm(){
 var nm = $('edName').value.trim(); if(!nm){ alert('請填名稱'); return false; }
 var ck = $('edChar').value;
-if(ck === '__new'){ var nn = prompt('新分頁名稱'); if(!nn || !nn.trim()) return false; ck = charKeyFor(nn); }
+if(ck === '__new'){ var nn = $('edNewChar').value.trim(); if(!nn){ alert('請輸入新分頁名稱'); $('edNewChar').focus(); return false; } ck = charKeyFor(nn); }
 var r = Number($('edRate').value), m = Number($('edMult').value);
 if($('edJpy').value && (!(r > 0) || !(m > 0))){ alert('匯率和倍數要填大於 0 的數字'); return false; }
 it.name = nm.slice(0, 120); it.jp = $('edJp').value.trim().slice(0, 160); it.jpy = Math.round(Number($('edJpy').value) || 0);
