@@ -338,8 +338,8 @@ var d = await getJson('catalog/trips.json?t=' + Date.now());
 var trips = ((d && d.trips) || []).filter(function(z){ return z && (z.date || z.note); });
 if(!trips.length){ $('tripBox').innerHTML = ''; return; }
 $('tripBox').innerHTML = '<div class="trip">'
-+ trips.map(function(z){ return '<div class="tp" style="margin-top:4px;"><span class="live"><i></i>連線中</span>' + (z.date ? '<span class="pill">✈︎ ' + esc(z.date) + '</span>' : '') + (z.note ? '<span class="pill">' + esc(z.note) + '</span>' : '') + '</div>'; }).join('')
-+ '<div class="msg">這趟會<b>優先找大家收藏的商品</b>，喜歡的快按 ❤️ 收藏！</div></div>';
++ trips.map(function(z){ return '<div class="tp"><span class="live"><i></i>連線中</span>' + (z.date ? '<span class="pill">✈︎ ' + esc(z.date) + '</span>' : '') + (z.note ? '<span class="pill">' + esc(z.note) + '</span>' : '') + '</div>'; }).join('')
++ '</div>';
 }catch(e){ $('tripBox').innerHTML = ''; }
 }
 async function loadHearts(){
