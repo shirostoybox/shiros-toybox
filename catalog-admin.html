@@ -1042,13 +1042,21 @@ if(!heroImg){ var f0 = BOOK.items.filter(function(it){ return it.v && inKey(it, 
 var openUri = 'https://liff.line.me/' + LIFF_ID + '?view=catalog&b=' + BOOK.id + (k ? '&c=' + k : '');
 var head = headLines;
 var canPick = false; try{ canPick = liff.isInClient() && liff.isApiAvailable('shareTargetPicker') && !!heroImg; }catch(e){}
-var ok = false; try{ await navigator.clipboard.writeText(text); ok = true; }catch(e){}
 openModal('<h3>🔗 分享</h3>'
-+ '<p class="hint"><b>社群（OpenChat）</b>：' + (ok ? '✅ 連結已經複製好了，到社群貼上就好（LINE 會自動顯示圖片＋標題）。' : '請長按下面全選、複製，到社群貼上。') + '</p>'
-+ '<textarea class="t" readonly style="min-height:60px;">' + esc(text) + '</textarea>'
++ '<p class="hint"><b>社群（OpenChat）</b>：按下面的按鈕複製，到社群貼上就好（LINE 會自動顯示圖片＋標題）。</p>'
++ '<button type="button" class="btn btn--pink btn--full" id="shCopy">📋 一鍵複製連結</button>'
++ '<textarea class="t" id="shText" readonly style="min-height:44px;margin-top:8px;font-size:12px;color:var(--muted);">' + esc(text) + '</textarea>'
 + (canPick ? '<p class="hint" style="margin-top:12px;"><b>一般 LINE 群組、好友</b>：可以改傳「整張都是圖片」的卡片（社群收不到圖片卡片，只會收到文字，不要選社群）。</p><button type="button" class="btn btn--ghost btn--full" id="shCard">🖼 用 LINE 傳圖片卡片（一般群組／好友）</button><p class="msg" id="shCardMsg"></p>' : '')
 + '<button type="button" class="btn btn--full" style="margin-top:10px;" id="shClose">關閉</button>');
 $('shClose').onclick = closeModal;
+// 一定要在按按鈕的當下複製，iPhone 才會真的複製成功
+$('shCopy').onclick = async function(){
+var b = this, ok = false;
+try{ await navigator.clipboard.writeText(text); ok = true; }catch(e){}
+if(!ok){ try{ var ta = $('shText'); ta.removeAttribute('readonly'); ta.focus(); ta.select(); ta.setSelectionRange(0, 99999); ok = document.execCommand('copy'); ta.setAttribute('readonly', ''); ta.blur(); }catch(e){} }
+b.textContent = ok ? '✅ 已複製！到社群貼上' : '複製失敗，請長按下面的網址複製';
+if(ok) setTimeout(function(){ if(document.body.contains(b)) b.textContent = '📋 一鍵複製連結'; }, 2500);
+};
 if($('shCard')) $('shCard').onclick = async function(){
 try{
 var r = await liff.shareTargetPicker([{ type: 'text', text: head + '\n👇 點下面的圖片進去看' },
