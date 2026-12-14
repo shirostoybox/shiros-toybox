@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261215-0300';
+var APP_VERSION = '20261215-0310';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -14349,7 +14349,7 @@ try{ var r2 = await liff.shareTargetPicker([{ type:'text', text: text + '\n' + u
 }
 } });
 if(canPicker) items.push({ html: shareMenuButton('💬', '傳給 LINE 好友・群組', '直接選要傳給誰'), fn: async function(){
-try{ var r = await liff.shareTargetPicker([{ type:'text', text: text + '\n' + url }]); if(r) showToast('已分享 ♡'); }
+try{ var r = await liff.shareTargetPicker([{ type:'text', text: url }]); if(r) showToast('已分享 ♡'); }
 catch(e){ copyShareLink(url); }
 } });
 if(canNative) items.push({ html: shareMenuButton('📤', '分享到其他 App', 'Threads、IG、Messenger…'), fn: async function(){
@@ -14636,7 +14636,7 @@ return new Promise(function(res){ cv.toBlob(function(b){ res(b); }, 'image/jpeg'
 }
 // 🧩 九宮格：一張圖 9 件（編號＋名稱＋價格），最下面「開放喊單中」
 async function buildGridPhoto(list, startNo, title, noPrice){
-var cellH0 = noPrice ? 340 : 374, W = 1080, H = 120 + cellH0*3 + 15*2 + 128, cell = 340, gap = 15, x0 = (W - cell*3 - gap*2) / 2, y0 = 120;
+var rowsN = Math.max(1, Math.ceil(list.length / 3)), cellH0 = noPrice ? 340 : 374, W = 1080, H = 120 + cellH0*rowsN + 15*(rowsN-1) + 128, cell = 340, gap = 15, x0 = (W - cell*3 - gap*2) / 2, y0 = 120;
 var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
 var ctx = cv.getContext('2d');
 var font = '-apple-system,"PingFang TC","Noto Sans TC",sans-serif';
@@ -14751,7 +14751,7 @@ try{ await navigator.share({ files: sel }); showToast('存好了，到社群選�
 catch(e){ if(!(e && e.name === 'AbortError')) alert('沒辦法一次存：' + (e.message || e) + '\n\n請長按照片 →「加入照片」'); }
 });
 body.querySelector('#ppCopy').addEventListener('click', function(){
-var t = linkText + '\n' + url;
+var t = url;   // 只貼網址：LINE 的預覽卡片本身就有標題和說明
 if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function(){ showToast('已複製連結 ♡'); }, function(){ window.prompt('長按複製：', t); });
 else window.prompt('長按複製：', t);
 });
@@ -14798,8 +14798,14 @@ try{
 var r = await fetch(SUPABASE_URL + '/storage/v1/object/public/product-images/' + coverId + '.jpg?check=' + Date.now(), { method:'HEAD' });
 if(r.ok) str += '|' + (r.headers.get('last-modified') || r.headers.get('etag') || '');
 }catch(e){}
-// 網址只留必要的：分類＋專區＋版本號（分類名稱由預覽頁自己查）
-var url = window.location.origin + '/c/' + encodeURIComponent(cat) + '?z=' + encodeURIComponent(zoneKey) + '&v=' + shortHash(str).slice(0, 5);
+// 網址只留必要的：/c/分類/版本號（專區由預覽頁自己判斷）；同一個分類同時在別的專區也有商品時，才加 ?z=專區，免得判斷錯
+var ver5 = shortHash(str).slice(0, 5);
+var otherZone = (PRODUCTS || []).some(function(p){
+if(!p || p.cat !== cat) return false;
+var pz = isLiveStock(p.stock) ? String(p.liveZoneId || '') : 'regular';
+return pz && pz !== String(zoneKey);
+});
+var url = window.location.origin + '/c/' + encodeURIComponent(cat) + '/' + ver5 + (otherZone ? '?z=' + encodeURIComponent(zoneKey) : '');
 openShareMenu(label, url, label + '｜' + (isLive ? '限時連線專區' : '現貨・預購'), products);
 }
 async function shareZoneLink(zone){
