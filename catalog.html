@@ -263,7 +263,7 @@ showMore();
 function cardHTML(it){
 var on = !!MINE[it.id], n = HEARTS[it.id] || 0, th = thumbUrl(it), cn = '';
 return '<div class="card" data-id="' + esc(it.id) + '">'
-+ '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (isNew(it) ? '<span class="newtag">🆕 新上架</span>' : '') + (it.listed ? '<span class="listtag">✅ 已上架</span>' : '') + (function(){ var n = itemPics(it).length; return n > 1 ? '<span class="pcount">📷 ' + n + '</span>' : ''; })() + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
++ '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (isNew(it) ? '<span class="newtag">🆕 新上架</span>' : '') + (it.listed ? '<span class="listtag">✅ 已上架</span>' : '') + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
 + '<div class="info" data-open="' + esc(it.id) + '"><b>' + esc(it.name) + '</b>' + (it.k === 'g' && it.o && it.o.length ? '<span class="jp" style="color:#7C3AED;font-weight:700;">🎰 扭蛋・共 ' + it.o.length + ' 款</span>' : '') + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '') + priceHTML(it) + '</div>'
 + '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 收藏<span class="n">' + (n ? n : '') + '</span></button>'
 + '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>'
