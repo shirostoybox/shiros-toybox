@@ -249,8 +249,9 @@ return cv;
 }
 // 九宮格（1080×1240）：最多 9 款，每格有編號
 async function socGrid(list, startNo, title){
-var cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1240; var c = cv.getContext('2d');
-c.fillStyle = '#FFF1F5'; c.fillRect(0, 0, 1080, 1240);
+var rowsN = Math.max(1, Math.ceil(list.length / 3)), GH = 120 + 340 * rowsN + 15 * (rowsN - 1) + 110;   // 不滿 9 款時圖也跟著變矮，不會留一大片空白
+var cv = document.createElement('canvas'); cv.width = 1080; cv.height = GH; var c = cv.getContext('2d');
+c.fillStyle = '#FFF1F5'; c.fillRect(0, 0, 1080, GH);
 c.fillStyle = '#9D174D'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 52px ' + SOC_FONT;
 c.fillText(title, 540, 62);
 var cell = 340, gap = 15, x0 = (1080 - cell * 3 - gap * 2) / 2, y0 = 120;
@@ -266,7 +267,7 @@ c.restore();
 c.fillStyle = '#E0335F'; socRound(c, x + 10, y + 10, 58, 58, 29); c.fill();
 c.fillStyle = '#fff'; c.font = '900 30px ' + SOC_FONT; c.fillText(String(startNo + i), x + 39, y + 40);
 }
-c.fillStyle = '#9D174D'; c.font = '700 30px ' + SOC_FONT; c.fillText(socFitText(c, SOC_FOOT, 1020), 540, 1208);
+c.fillStyle = '#9D174D'; c.font = '700 30px ' + SOC_FONT; c.fillText(socFitText(c, SOC_FOOT, 1020), 540, GH - 40);
 return cv;
 }
 function socialImages(entries){
