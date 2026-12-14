@@ -309,7 +309,7 @@ function renderItems(){
 var counts = {}; BOOK.items.forEach(function(it){ counts[it.c] = (counts[it.c] || 0) + 1; });
 var nPick = BOOK.items.filter(needPick).length;
 if(FILTER === '__pick' && !nPick) FILTER = '';
-$('fChips').innerHTML = (nPick ? '<button type="button" class="chip' + (FILTER === '__pick' ? ' is-on' : '') + '" data-f="__pick" style="border-color:#F59E0B;">📷 待選照片 ' + nPick + '</button>' : '')
+$('fChips').innerHTML = (nPick ? '<button type="button" class="chip' + (FILTER === '__pick' ? ' is-on' : '') + '" data-f="__pick" style="border-color:#F59E0B;">📷 待選照片 ' + nPick + '</button>' + (IS_OWNER ? '<button type="button" class="chip" id="aiPickAll" style="border-color:#8B5CF6;color:#6D28D9;">🤖 AI 一次選好</button>' : '') : '')
 + '<button type="button" class="chip' + (!FILTER ? ' is-on' : '') + '" data-f="">全部 ' + BOOK.items.length + '</button>'
 + BOOK.chars.filter(function(c){ return counts[c.k]; }).map(function(c){ return '<button type="button" class="chip' + (FILTER === c.k ? ' is-on' : '') + '" data-f="' + esc(c.k) + '">' + esc(c.name) + ' ' + counts[c.k] + '</button>'; }).join('');
 var rcount = {}; BOOK.items.forEach(function(it){ (it.r || []).forEach(function(k){ rcount[k] = (rcount[k] || 0) + 1; }); });
@@ -343,7 +343,7 @@ return '<div class="it"><input type="checkbox" data-sel="' + esc(it.id) + '"' + 
 updateSelbar();
 }
 function pkGridHTML(it, multi){
-return '<div id="pkGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' + it.g.map(function(u, i){ return '<button type="button" data-pk="' + i + '" style="position:relative;padding:0;border:2px solid #EEE;border-radius:10px;background:#fff;overflow:hidden;aspect-ratio:1/1;"><img src="' + esc(u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=300') + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;">' + (multi ? '<span class="pkn" style="display:none;position:absolute;right:4px;top:4px;min-width:20px;height:20px;border-radius:10px;background:#3B82F6;color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center;"></span>' : '') + '</button>'; }).join('') + '</div>';
+return '<div id="pkGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' + it.g.map(function(u, i){ return '<button type="button" data-pk="' + i + '" style="position:relative;padding:0;border:2px solid #EEE;border-radius:10px;background:#fff;overflow:hidden;aspect-ratio:1/1;"><img src="' + esc(thumbOf(u, 300)) + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;">' + (multi ? '<span class="pkn" style="display:none;position:absolute;right:4px;top:4px;min-width:20px;height:20px;border-radius:10px;background:#3B82F6;color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center;"></span>' : '') + '</button>'; }).join('') + '</div>';
 }
 // 選項：有存好的用存好的；舊的商品從補充說明「款式：A／B」讀出來
 function defOpts(it){
@@ -351,6 +351,52 @@ if(it.o && it.o.length) return { label: it.ol || '', list: it.o.slice() };
 var m = String(it.note || '').match(/(?:^|\n)\s*(款式|顏色|角色|尺寸|種類)\s*[：:]\s*([^\n]+)/);
 if(m){ var l = m[2].split(/[／\/、,，]/).map(function(s){ return s.trim(); }).filter(Boolean); if(l.length >= 2) return { label: m[1], list: l }; }
 return { label: '', list: [] };
+}
+// 官網照片的小圖：Shopify 用自己的縮圖，其他網站（X／Twitter 等）透過 wsrv 縮小，才不會空白
+function thumbOf(u, w){
+u = String(u || '');
+if(/\/cdn\/shop\//.test(u)) return u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=' + w;
+return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=' + w + '&h=' + w + '&fit=inside';
+}
+// 🤖 AI 配照片：照片先在手機上縮成 512px 再送（很小），回傳每一款配哪一張
+async function aiMatch(name, targets, gallery, msgEl){
+var imgs = [];
+for(var i = 0; i < gallery.length && i < 16; i++){
+if(msgEl) msgEl.textContent = '🤖 讀照片中… ' + (i + 1) + ' / ' + Math.min(gallery.length, 16);
+var d = ''; try{ d = await fetchPhoto(gallery[i]); if(d){ var im = await loadImg(d); d = toJpeg(im, 512, 0.7); } }catch(e){ d = ''; }
+imgs.push(d || '');
+}
+if(!imgs.some(Boolean)) throw new Error('官網照片讀不到');
+if(msgEl) msgEl.textContent = '🤖 AI 看照片中…（約 10～30 秒）';
+return await api('admin-catalog-ai-match', { name: name, targets: targets, images: imgs }, 120000);
+}
+// 🤖 「待選照片」的商品一次選好：同一組官網照片的幾款（例如 4 個角色的飯碗）一起問 AI，配好直接換照片
+async function aiPickAll(){
+var pend = BOOK.items.filter(needPick);
+if(!pend.length) return;
+var groups = {}, order = [];
+pend.forEach(function(it){ var k = it.g.join('|'); if(!groups[k]){ groups[k] = []; order.push(k); } groups[k].push(it); });
+openModal('<h3>🤖 AI 選照片</h3><p class="hint">共 ' + pend.length + ' 款、' + order.length + ' 組官網照片。不要關掉這個畫面。</p><p class="msg" id="aiAllMsg"></p><button type="button" class="btn btn--full" id="aiAllClose" style="margin-top:10px;display:none;">關閉</button>');
+var msg = $('aiAllMsg'), done = 0, skip = [];
+for(var gi = 0; gi < order.length; gi++){
+var list = groups[order[gi]], gal = list[0].g;
+try{
+var r = await aiMatch(list.map(function(x){ return x.name; }).join('／'), list.map(function(x){ return x.name; }), gal, { set textContent(v){ msg.textContent = '第 ' + (gi + 1) + ' / ' + order.length + ' 組：' + v; } });
+for(var j = 0; j < list.length; j++){
+var it = list[j], n = r.match ? r.match[it.name] : null;
+if(n === null || n === undefined || !gal[n] || (r.sure && r.sure[it.name] === false)){ skip.push(it.name); continue; }
+msg.textContent = '第 ' + (gi + 1) + ' / ' + order.length + ' 組：換「' + it.name + '」的照片…';
+var d = await fetchPhoto(gal[n]);
+if(!d){ skip.push(it.name); continue; }
+await uploadItemPhoto(it, d); it.gp = 1; done++;
+}
+await saveBook();
+}catch(err){ list.forEach(function(x){ if(needPick(x)) skip.push(x.name); }); }
+}
+renderItems();
+msg.style.color = 'var(--ok)';
+msg.innerHTML = '🤖 選好 ' + done + ' 款' + (skip.length ? '<br><span style="color:var(--bad);">AI 不確定、要你自己點的 ' + skip.length + ' 款：' + skip.map(esc).join('、') + '</span>' : '') + '<br>建議點「📷 待選照片」或打開幾款看一下對不對。';
+$('aiAllClose').style.display = ''; $('aiAllClose').onclick = closeModal;
 }
 function needPick(it){ return !!(it && it.g && it.g.length && !it.gp); }
 function inFilter(it){ return !FILTER || (FILTER === '__pick' ? needPick(it) : it.c === FILTER); }
@@ -578,12 +624,27 @@ if(!os.length){ $('opBox').innerHTML = ''; return; }
 if(!OPCUR || os.indexOf(OPCUR) === -1) OPCUR = os.filter(function(o){ return !OPSEL[o]; })[0] || os[0];
 var done = os.filter(function(o){ return OPSEL[o]; }).length;
 $('opBox').innerHTML = '<p style="margin:10px 0 6px;font-size:13px;font-weight:700;">每個選項的照片（' + done + ' / ' + os.length + '）：先點選項，再點照片</p>'
-+ '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' + os.map(function(o){ var on = o === OPCUR, has = !!OPSEL[o]; return '<button type="button" data-opk="' + esc(o) + '" style="display:flex;align-items:center;gap:5px;padding:4px 10px 4px 4px;border-radius:999px;border:2px solid ' + (on ? '#7C3AED' : '#E5E7EB') + ';background:' + (on ? '#EDE9FE' : '#fff') + ';font-size:13px;font-weight:700;">' + (has ? '<img src="' + esc(OPSEL[o] + (OPSEL[o].indexOf('?') === -1 ? '?' : '&') + 'width=80') + '" style="width:26px;height:26px;border-radius:50%;object-fit:cover;background:#fff;">' : '<span style="width:26px;height:26px;border-radius:50%;background:#F3F4F6;display:inline-block;"></span>') + esc(o) + '</button>'; }).join('') + '</div>'
-+ '<div id="opGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">' + it.g.map(function(u, i){ var on = OPSEL[OPCUR] === u; return '<button type="button" data-opi="' + i + '" style="padding:0;border:2px solid ' + (on ? '#7C3AED' : '#EEE') + ';border-radius:9px;background:#fff;overflow:hidden;aspect-ratio:1/1;"><img src="' + esc(u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=200') + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;"></button>'; }).join('') + '</div>'
++ '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' + os.map(function(o){ var on = o === OPCUR, has = !!OPSEL[o]; return '<button type="button" data-opk="' + esc(o) + '" style="display:flex;align-items:center;gap:5px;padding:4px 10px 4px 4px;border-radius:999px;border:2px solid ' + (on ? '#7C3AED' : '#E5E7EB') + ';background:' + (on ? '#EDE9FE' : '#fff') + ';font-size:13px;font-weight:700;">' + (has ? '<img src="' + esc(thumbOf(OPSEL[o], 80)) + '" style=""width:26px;height:26px;border-radius:50%;object-fit:cover;background:#fff;">' : '<span style="width:26px;height:26px;border-radius:50%;background:#F3F4F6;display:inline-block;"></span>') + esc(o) + '</button>'; }).join('') + '</div>'
++ '<div id="opGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">' + it.g.map(function(u, i){ var on = OPSEL[OPCUR] === u; return '<button type="button" data-opi="' + i + '" style="padding:0;border:2px solid ' + (on ? '#7C3AED' : '#EEE') + ';border-radius:9px;background:#fff;overflow:hidden;aspect-ratio:1/1;"><img src="' + esc(thumbOf(u, 200)) + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;"></button>'; }).join('') + '</div>'
++ '<button type="button" class="btn btn--ghost btn--full btn--sm" id="opAi" style="margin-top:8px;">🤖 AI 幫我配照片</button><p class="msg" id="opAiMsg"></p>'
 + '<p class="hint" style="margin:6px 0 0;">配好記得按下面的「儲存」。</p>';
 }
 if($('opBox')){
-$('opBox').onclick = function(e){
+$('opBox').onclick = async function(e){
+if(e.target.closest('#opAi')){
+var ab = e.target.closest('#opAi'), am = $('opAiMsg'); ab.disabled = true; am.style.color = 'var(--text)';
+try{
+var os0 = curOpts();
+var r = await aiMatch($('edName').value || it.name, os0, it.g, am);
+var got = 0, unsure = [];
+os0.forEach(function(o){ var n = r.match ? r.match[o] : null; if(n !== null && n !== undefined && it.g[n]){ OPSEL[o] = it.g[n]; got++; if(r.sure && r.sure[o] === false) unsure.push(o); } });
+if(!needPick(it) && !XSEL.length && r.extras && r.extras.length){ r.extras.forEach(function(n){ var u = it.g[n]; if(u && XSEL.indexOf(u) === -1 && XSEL.length < 8) XSEL.push(u); }); paintPk(XSEL); }
+paintOp();
+var am2 = $('opAiMsg');
+if(am2){ am2.style.color = 'var(--ok)'; am2.textContent = '🤖 配好 ' + got + ' / ' + os0.length + ' 款' + (unsure.length ? '（' + unsure.join('、') + ' AI 不太確定，看一下）' : '') + '，看一下對不對，沒問題就按「儲存」'; }
+}catch(err){ var am3 = $('opAiMsg'); if(am3){ am3.style.color = 'var(--bad)'; am3.textContent = err.message; } var ab2 = $('opAi'); if(ab2) ab2.disabled = false; }
+return;
+}
 var k = e.target.closest('[data-opk]'); if(k){ OPCUR = k.getAttribute('data-opk'); paintOp(); return; }
 var p = e.target.closest('[data-opi]'); if(!p || !OPCUR) return;
 var u = it.g[Number(p.getAttribute('data-opi'))];
@@ -1024,6 +1085,7 @@ function updateRankBar(){ var n = Object.keys(RSEL).length; $('rkBar').classList
 function rankByKey(key){ return RANK.filter(function(x){ return x.bk.id + '/' + x.it.id === key; })[0]; }
 // ---------- 點擊 ----------
 document.addEventListener('click', function(e){
+if(e.target.closest && e.target.closest('#aiPickAll')){ aiPickAll(); return; }
 var t = e.target; if(!t || !t.closest) return;
 var b = t.closest('[data-book]'); if(b){ openBook(b.getAttribute('data-book')); return; }
 var rko = t.closest('[data-rko]'); if(rko){ RONLY = rko.getAttribute('data-rko'); renderRank(); return; }
