@@ -87,6 +87,15 @@ button{ font-family:inherit; }
 .viewer .x{ border:0; background:rgba(255,255,255,.14); color:#fff; width:40px; height:40px; border-radius:50%; font-size:20px; }
 .viewer .img{ flex:1; display:flex; align-items:center; justify-content:center; padding:6px 10px; min-height:0; }
 .viewer .img img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:12px; background:#fff; }
+.viewer .img{ position:relative; }
+.viewer .car{ width:100%; height:100%; display:flex; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+.viewer .car::-webkit-scrollbar{ display:none; }
+.viewer .car .sl{ flex:0 0 100%; height:100%; display:flex; align-items:center; justify-content:center; scroll-snap-align:center; position:relative; }
+.viewer .car .sl img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:12px; background:#fff; }
+.viewer .car .sl em{ position:absolute; left:50%; bottom:10px; transform:translateX(-50%); background:rgba(0,0,0,.6); color:#fff; font-style:normal; font-size:12px; font-weight:800; padding:3px 10px; border-radius:999px; }
+.viewer .cnt{ position:absolute; right:16px; top:10px; background:rgba(0,0,0,.55); color:#fff; font-size:12px; font-weight:800; padding:3px 9px; border-radius:999px; }
+.viewer .cnt:empty{ display:none; }
+.ph .pcount{ position:absolute; right:8px; bottom:8px; background:rgba(0,0,0,.55); color:#fff; font-size:11px; font-weight:800; padding:3px 8px; border-radius:999px; }
 .viewer .strip{ display:flex; gap:8px; overflow-x:auto; padding:2px 12px 10px; -webkit-overflow-scrolling:touch; }
 .viewer .strip:empty{ display:none; }
 .viewer .strip button{ flex:0 0 auto; width:64px; border:0; padding:0; background:none; color:#fff; font-size:11px; font-weight:700; text-align:center; }
@@ -123,7 +132,7 @@ button{ font-family:inherit; }
 <div class="chips" id="chips" style="display:none;"></div>
 <div class="chips" id="roleChips" style="display:none;"></div>
 <div class="tools">
-<button type="button" class="tool" id="sortBtn">🆕 預設順序</button>
+<button type="button" class="tool" id="sortBtn">🆕 最新上架</button>
 <button type="button" class="tool" id="mineBtn">❤️ 我按過的</button>
 <button type="button" class="tool" id="booksBtn" style="display:none;">📚 其他圖鑑</button>
 </div>
@@ -136,7 +145,7 @@ button{ font-family:inherit; }
 </div>
 <div class="viewer" id="viewer">
 <div class="top"><button type="button" class="x" id="viewerClose" aria-label="關閉">✕</button></div>
-<div class="img"><img id="viewerImg" alt=""></div>
+<div class="img"><div class="car" id="viewerCar"></div><span class="cnt" id="viewerCnt"></span></div>
 <div class="strip" id="viewerStrip"></div>
 <div class="panel" id="viewerPanel"></div>
 </div>
@@ -207,23 +216,43 @@ var rl = roles.filter(function(r){ return rc[r.k]; });
 $('roleChips').innerHTML = rl.length ? '<button type="button" class="chip' + (!ROLE ? ' is-on' : '') + '" data-r="">全部角色</button>' + rl.map(function(r){ return '<button type="button" class="chip' + (ROLE === r.k ? ' is-on' : '') + '" data-r="' + esc(r.k) + '">' + esc(r.name) + '<small>' + rc[r.k] + '</small></button>'; }).join('') : '';
 }
 // 🆕 加進圖鑑 2 天內＝新上架：排最前面＋粉紅標籤
-var NEW_MS = 2 * 24 * 3600 * 1000;
-function isNew(it){ return !!(it && it.t && Date.now() - it.t < NEW_MS); }
-function bookIsNew(b){ var t = Number(b.newest) || 0; return !!(t && Date.now() - t < NEW_MS); }
+// 每位客人自己算：在這本圖鑑看超過 1 分鐘，就當作看過了，下次打開那時候以前加的都不再標新品
+// （記在客人自己手機裡，不用流量；最多標 7 天，第一次來的客人不會整本都是新品）
+var NEW_MS = 7 * 24 * 3600 * 1000, PAGE_T = Date.now(), SEEN = {};
+try{ SEEN = JSON.parse(localStorage.getItem('catSeen') || '{}') || {}; }catch(e){ SEEN = {}; }
+function seenAt(bookId){ return Number(SEEN[bookId]) || 0; }
+function isNew(it){ return !!(it && it.t && Date.now() - it.t < NEW_MS && it.t > seenAt(BOOK && BOOK.id)); }
+function bookIsNew(b){ var t = Number(b.newest) || 0; return !!(t && Date.now() - t < NEW_MS && t > seenAt(b.id)); }
+function startSeenTimer(bookId){
+var sec = 0;
+var tm = setInterval(function(){
+if(document.visibilityState !== 'visible') return;
+sec += 5;
+if(sec < 60) return;
+clearInterval(tm);
+try{
+SEEN = JSON.parse(localStorage.getItem('catSeen') || '{}') || {};
+SEEN[bookId] = Math.max(seenAt(bookId), PAGE_T);
+var ks = Object.keys(SEEN); if(ks.length > 60) ks.sort(function(a, b){ return SEEN[a] - SEEN[b]; }).slice(0, ks.length - 60).forEach(function(k){ delete SEEN[k]; });
+localStorage.setItem('catSeen', JSON.stringify(SEEN));
+}catch(e){}
+}, 5000);
+}
 function buildList(){
 var list = (BOOK.items || []).filter(function(it){ return (!CHAR || it.c === CHAR) && hasRole(it, ROLE) && (!ONLY_MINE || MINE[it.id]); });
 var order = {}; (BOOK.items || []).forEach(function(it, i){ order[it.id] = i; });
 if(SORT === 'hot'){
 list = list.slice().sort(function(a, b){ return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || order[a.id] - order[b.id]; });
 }else{
-list = list.slice().sort(function(a, b){ return (isNew(b) - isNew(a)) || order[a.id] - order[b.id]; });
+// 預設順序＝加進圖鑑的時間，新的在前（同一批照匯入順序；舊商品沒有時間的排在最後、照原本順序）
+list = list.slice().sort(function(a, b){ return (Number(b.t) || 0) - (Number(a.t) || 0) || order[a.id] - order[b.id]; });
 }
 LIST = list; SHOWN = 0;
 $('grid').innerHTML = '';
 var nMine = Object.keys(MINE).length;
 $('mineBtn').textContent = '❤️ 我按過的' + (nMine ? '（' + nMine + '）' : '');
 $('mineBtn').classList.toggle('is-on', ONLY_MINE);
-$('sortBtn').textContent = SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序';
+$('sortBtn').textContent = SORT === 'hot' ? '🔥 愛心最多' : '🆕 最新上架';
 $('sortBtn').classList.toggle('is-on', SORT === 'hot');
 if(!list.length){
 $('empty').style.display = '';
@@ -234,7 +263,7 @@ showMore();
 function cardHTML(it){
 var on = !!MINE[it.id], n = HEARTS[it.id] || 0, th = thumbUrl(it), cn = '';
 return '<div class="card" data-id="' + esc(it.id) + '">'
-+ '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (isNew(it) ? '<span class="newtag">🆕 新上架</span>' : '') + (it.listed ? '<span class="listtag">✅ 已上架</span>' : '') + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
++ '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (isNew(it) ? '<span class="newtag">🆕 新上架</span>' : '') + (it.listed ? '<span class="listtag">✅ 已上架</span>' : '') + (function(){ var n = itemPics(it).length; return n > 1 ? '<span class="pcount">📷 ' + n + '</span>' : ''; })() + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
 + '<div class="info" data-open="' + esc(it.id) + '"><b>' + esc(it.name) + '</b>' + (it.k === 'g' && it.o && it.o.length ? '<span class="jp" style="color:#7C3AED;font-weight:700;">🎰 扭蛋・共 ' + it.o.length + ' 款</span>' : '') + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '') + priceHTML(it) + '</div>'
 + '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 收藏<span class="n">' + (n ? n : '') + '</span></button>'
 + '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>'
@@ -259,17 +288,17 @@ document.querySelectorAll('[data-ask="' + id + '"]').forEach(function(a){ a.clas
 function openViewer(id){
 var it = (BOOK.items || []).filter(function(x){ return x.id === id; })[0];
 if(!it) return;
-var src = fullUrl(it);
-$('viewerImg').src = src || '';
-$('viewerImg').style.visibility = src ? '' : 'hidden';
-// 多張照片：主照片＋每一款的照片＋其他照片（官網的圖透過 wsrv 縮小，不經過 Supabase）
-var pics = [], seen = {};
-function addPic(big, th, label){ if(!big || seen[big]) return; seen[big] = 1; pics.push({ big: big, th: th || big, t: label || '' }); }
-if(src) addPic(src, thumbUrl(it) || src, '');
-(it.o || []).forEach(function(o){ var u = it.op && it.op[o]; if(u) addPic(extBig(u), extThumb(u), o); });
-(it.x || []).forEach(function(u){ addPic(extBig(u), extThumb(u), ''); });
+// 多張照片，往右滑看下一張：主照片＋每一款的照片＋（你勾的上架照片；沒勾就放官網全部照片）
+var pics = itemPics(it);
+var car = $('viewerCar');
+car.innerHTML = pics.length ? pics.map(function(p, i){ return '<div class="sl"><img src="' + esc(p.big) + '" alt=""' + (i > 1 ? ' loading="lazy"' : '') + '>' + (p.t ? '<em>' + esc(p.t) + '</em>' : '') + '</div>'; }).join('') : '<div class="sl" style="color:#fff;">照片準備中</div>';
+car.scrollLeft = 0;
+function curIdx(){ return Math.round(car.scrollLeft / Math.max(1, car.clientWidth)); }
+function paintCnt(){ var i = curIdx(); $('viewerCnt').textContent = pics.length > 1 ? (i + 1) + ' / ' + pics.length + (i === 0 ? '　往右滑 ›' : '') : ''; $('viewerStrip').querySelectorAll('button').forEach(function(x, k){ x.classList.toggle('is-on', k === i); }); }
+car.onscroll = function(){ clearTimeout(car._t); car._t = setTimeout(paintCnt, 60); };
 $('viewerStrip').innerHTML = pics.length > 1 ? pics.map(function(p, i){ return '<button type="button" data-pic="' + i + '"' + (i === 0 ? ' class="is-on"' : '') + '><img src="' + esc(p.th) + '" alt="" loading="lazy"><span>' + esc(p.t) + '</span></button>'; }).join('') : '';
-$('viewerStrip').onclick = function(e){ var b = e.target.closest('[data-pic]'); if(!b) return; var p = pics[Number(b.getAttribute('data-pic'))]; $('viewerImg').src = p.big; $('viewerImg').style.visibility = ''; this.querySelectorAll('button').forEach(function(x){ x.classList.toggle('is-on', x === b); }); };
+$('viewerStrip').onclick = function(e){ var b = e.target.closest('[data-pic]'); if(!b) return; car.scrollTo({ left: Number(b.getAttribute('data-pic')) * car.clientWidth, behavior: 'smooth' }); };
+setTimeout(paintCnt, 0);
 var on = !!MINE[id], n = HEARTS[id] || 0, cn = charName(it.c);
 $('viewerPanel').innerHTML = (it.listed ? '<span style="display:inline-block;background:#16A34A;color:#fff;font-size:12px;font-weight:900;padding:3px 10px;border-radius:999px;margin-bottom:6px;">✅ 已上架，可以到網站喊單</span><br>' : '') + '<b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '')
 + priceHTML(it)
@@ -281,7 +310,19 @@ $('viewer').classList.add('is-open');
 }
 function extBig(u){ return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=900' : 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=900&h=900&fit=inside'; }
 function extThumb(u){ return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=160' : 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=160&h=160&fit=inside'; }
-function closeViewer(){ $('viewer').classList.remove('is-open'); $('viewerImg').src = ''; }
+function closeViewer(){ $('viewer').classList.remove('is-open'); $('viewerCar').innerHTML = ''; $('viewerCnt').textContent = ''; }
+// 一款的所有照片（大圖＋小圖＋標籤）
+function itemPics(it){
+var pics = [], seen = {};
+function add(key, big, th, label){ if(!key || seen[key]) return; seen[key] = 1; pics.push({ big: big, th: th || big, t: label || '' }); }
+var src = fullUrl(it);
+if(src) add(src, src, thumbUrl(it) || src, '');
+(it.o || []).forEach(function(o){ var u = it.op && it.op[o]; if(u) add(u, extBig(u), extThumb(u), o); });
+var more = (it.x && it.x.length) ? it.x : (it.g || []);
+if(it.m) seen[it.m] = 1; else if(!it.gp && it.g && it.g[0]) seen[it.g[0]] = 1;   // 主照片本來就是官網這張，不要重複
+more.forEach(function(u){ add(u, extBig(u), extThumb(u), ''); });
+return pics.slice(0, 20);
+}
 // ---------- 按愛心 ----------
 async function toggleHeart(id){
 if(BUSY[id]) return;
@@ -417,6 +458,7 @@ if(CHAR && !(BOOK.chars || []).some(function(c){ return c.k === CHAR; })) CHAR =
 document.title = '❤️ ' + (ROLE ? roleName(ROLE) + '｜' : CHAR ? charName(CHAR) + '｜' : '') + BOOK.title + '｜四郎玩具箱';
 $('bookTitle').textContent = BOOK.title;
 var nNew = BOOK.items.filter(isNew).length;
+startSeenTimer(BOOK.id);
 $('bookSub').textContent = (BOOK.sub ? BOOK.sub + '\n' : '') + '共 ' + BOOK.items.length + ' 款' + (nNew ? '・🆕 ' + nNew + ' 款新上架' : '');
 renderChips(); buildList();
 $('booksBtn').style.display = BOOKS_ALL.filter(function(b){ return b.id !== BOOK.id; }).length ? '' : 'none';
