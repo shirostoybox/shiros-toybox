@@ -1033,28 +1033,27 @@ var v = IS_OWNER ? await makeCover(k, opt) : (BOOK.covers[k || '_'] || 0);   // 
 var url = location.origin + '/g/' + BOOK.id + (k ? '/' + k : '') + (v ? '?v=' + Math.floor(v / 1000).toString(36) : '');
 var cnt = BOOK.items.filter(function(it){ return inKey(it, k); }).length;
 var text = (updN ? '🆕 ' + BOOK.title + '｜更新新品 ' + updN + ' 款' : '❤️ ' + (k ? keyName(k) + '｜' : '') + BOOK.title + '｜' + cnt + ' 款') + '\n看到喜歡的按 ❤️ 收藏，會優先找尋商品＋開放喊單\n' + url;
-var done = false, pickErr = '';
-// 📤 用 LINE 分享：送「文字」＋「整張圖片卡片」（點圖片就打開圖鑑；圖片下面沒有多餘的字）
+// 社群（OpenChat）收不到圖片卡片，所以預設用「文字＋連結」（哪裡都能貼）；一般群組／好友才可以選圖片卡片
 var heroImg = v ? CDN + 'catalog/cover/' + BOOK.id + (k ? '-' + k : '') + '.jpg?v=' + v : '';
 if(!heroImg){ var f0 = BOOK.items.filter(function(it){ return it.v && inKey(it, k); })[0]; if(f0) heroImg = fullUrl(f0); }
 var openUri = 'https://liff.line.me/' + LIFF_ID + '?view=catalog&b=' + BOOK.id + (k ? '&c=' + k : '');
-var head = text.split('\n').slice(0, 2).join('\n');   // 文字只留標題＋說明（網址放在圖片卡片裡，才不會又多一張連結預覽）
-try{
-if(liff.isInClient() && liff.isApiAvailable('shareTargetPicker') && heroImg){
-var msgs = [{ type: 'text', text: head + '\n👇 點下面的圖片進去看' },
-{ type: 'flex', altText: head.split('\n')[0], contents: { type: 'bubble', size: 'giga',
-hero: { type: 'image', url: heroImg, size: 'full', aspectRatio: '40:21', aspectMode: 'cover', action: { type: 'uri', label: '打開圖鑑', uri: openUri } } } }];
-var r = await liff.shareTargetPicker(msgs, { isMultiple: true });
-done = true; if(r) toast('已分享 ♡');
-}
-}catch(e){ pickErr = (e && e.message) || ''; }
-if(!done){
+var head = text.split('\n').slice(0, 2).join('\n');
+var canPick = false; try{ canPick = liff.isInClient() && liff.isApiAvailable('shareTargetPicker') && !!heroImg; }catch(e){}
 var ok = false; try{ await navigator.clipboard.writeText(text); ok = true; }catch(e){}
-openModal('<h3>🔗 分享連結</h3><p class="hint">' + (ok ? '✅ 已經複製好了，到 LINE 群組貼上就好。' : '請長按下面全選、複製，到 LINE 群組貼上。') + '</p>'
-+ '<p class="hint" style="background:#FFF7E6;border-radius:12px;padding:8px 10px;">貼連結的話，LINE 會在圖片下面加一段字。要「整張都是圖片」的卡片，請從 LINE 裡打開這一頁再按分享' + (liff.isInClient() && !liff.isApiAvailable('shareTargetPicker') ? '（還要在 LINE Developers 打開「Share target picker」）' : '') + (pickErr ? '（' + esc(pickErr) + '）' : '') + '。</p>'
-+ '<textarea class="t" readonly style="min-height:120px;">' + esc(text) + '</textarea><button type="button" class="btn btn--full" style="margin-top:10px;" id="shClose">關閉</button>');
+openModal('<h3>🔗 分享</h3>'
++ '<p class="hint"><b>社群（OpenChat）</b>：' + (ok ? '✅ 文字＋連結已經複製好了，到社群貼上就好。' : '請長按下面全選、複製，到社群貼上。') + '</p>'
++ '<textarea class="t" readonly style="min-height:110px;">' + esc(text) + '</textarea>'
++ (canPick ? '<p class="hint" style="margin-top:12px;"><b>一般 LINE 群組、好友</b>：可以改傳「整張都是圖片」的卡片（社群收不到圖片卡片，只會收到文字，不要選社群）。</p><button type="button" class="btn btn--ghost btn--full" id="shCard">🖼 用 LINE 傳圖片卡片（一般群組／好友）</button><p class="msg" id="shCardMsg"></p>' : '')
++ '<button type="button" class="btn btn--full" style="margin-top:10px;" id="shClose">關閉</button>');
 $('shClose').onclick = closeModal;
-}
+if($('shCard')) $('shCard').onclick = async function(){
+try{
+var r = await liff.shareTargetPicker([{ type: 'text', text: head + '\n👇 點下面的圖片進去看' },
+{ type: 'flex', altText: head.split('\n')[0] + ' ' + url, contents: { type: 'bubble', size: 'giga',
+hero: { type: 'image', url: heroImg, size: 'full', aspectRatio: '40:21', aspectMode: 'cover', action: { type: 'uri', label: '打開圖鑑', uri: openUri } } } }], { isMultiple: true });
+if(r){ $('shCardMsg').style.color = 'var(--ok)'; $('shCardMsg').textContent = '已傳送 ♡'; }
+}catch(err){ $('shCardMsg').style.color = 'var(--bad)'; $('shCardMsg').textContent = '傳送失敗：' + ((err && err.message) || ''); }
+};
 }catch(e){ alert('分享失敗：' + e.message); }
 if(btn){ btn.disabled = false; btn.textContent = old; }
 }
