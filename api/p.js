@@ -260,7 +260,10 @@ async function catalogPage(req, res) {
         const isRole = ck.charAt(0) === 'r';
         const ch = ck ? (isRole ? roles : chars).find((c) => c && c.k === ck) : null;
         const list = ch ? items.filter((it) => (isRole ? (Array.isArray(it.r) && it.r.indexOf(ck) !== -1) : it.c === ck)) : items;
-        title = '❤️ ' + (ch ? ch.name + '｜' : '') + (b.title || '選物圖鑑') + '｜' + list.length + ' 款';
+        const upd = parseInt(String((req.query && req.query.u) || ''), 10);
+        title = (upd > 0 && upd < 1000 && !ch)
+          ? '🆕 ' + (b.title || '選物圖鑑') + '｜更新新品 ' + upd + ' 款'
+          : '❤️ ' + (ch ? ch.name + '｜' : '') + (b.title || '選物圖鑑') + '｜' + list.length + ' 款';
         const key = ch ? ck : '_';
         const cv = b.covers && b.covers[key];
         if (cv) image = CDN_IMG + 'catalog/cover/' + bookId + (ch ? '-' + ck : '') + '.jpg?v=' + cv;
@@ -273,7 +276,9 @@ async function catalogPage(req, res) {
   }
   const host = (req.headers && req.headers.host) || 'shiros-toybox.vercel.app';
   const ver = String((req.query && req.query.v) || '').replace(/[^0-9a-z]/gi, '').slice(0, 16);
-  const pageUrl = 'https://' + host + '/g/' + bookId + (ck ? '/' + ck : '') + (ver ? '?v=' + ver : '');
+  const updQ = String((req.query && req.query.u) || '').replace(/[^0-9]/g, '').slice(0, 3);
+  const pq = []; if (ver) pq.push('v=' + ver); if (updQ) pq.push('u=' + updQ);
+  const pageUrl = 'https://' + host + '/g/' + bookId + (ck ? '/' + ck : '') + (pq.length ? '?' + pq.join('&') : '');
   const goUrl = 'https://liff.line.me/' + LIFF_ID + '?view=catalog&b=' + bookId + (ck ? '&c=' + ck : '');
   // 貼網址時 LINE 一定會在圖片下面放標題（拿掉標題它會改抓網頁裡的字，更亂），所以保留簡短的標題＋說明；
   // 想要整張都是圖片，從圖鑑管理按分享（用 LINE 的分享選單送圖片卡片）
