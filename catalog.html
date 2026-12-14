@@ -87,6 +87,12 @@ button{ font-family:inherit; }
 .viewer .x{ border:0; background:rgba(255,255,255,.14); color:#fff; width:40px; height:40px; border-radius:50%; font-size:20px; }
 .viewer .img{ flex:1; display:flex; align-items:center; justify-content:center; padding:6px 10px; min-height:0; }
 .viewer .img img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:12px; background:#fff; }
+.viewer .strip{ display:flex; gap:8px; overflow-x:auto; padding:2px 12px 10px; -webkit-overflow-scrolling:touch; }
+.viewer .strip:empty{ display:none; }
+.viewer .strip button{ flex:0 0 auto; width:64px; border:0; padding:0; background:none; color:#fff; font-size:11px; font-weight:700; text-align:center; }
+.viewer .strip img{ display:block; width:64px; height:64px; object-fit:contain; background:#fff; border-radius:10px; border:2px solid transparent; margin-bottom:3px; }
+.viewer .strip button.is-on img{ border-color:#FF4F7B; }
+.viewer .strip span{ display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .viewer .panel{ background:#fff; border-radius:22px 22px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); }
 .viewer .panel b{ display:block; font-size:16px; line-height:1.45; }
 .viewer .panel .jp{ display:block; margin-top:4px; font-size:12px; color:var(--muted); }
@@ -131,6 +137,7 @@ button{ font-family:inherit; }
 <div class="viewer" id="viewer">
 <div class="top"><button type="button" class="x" id="viewerClose" aria-label="關閉">✕</button></div>
 <div class="img"><img id="viewerImg" alt=""></div>
+<div class="strip" id="viewerStrip"></div>
 <div class="panel" id="viewerPanel"></div>
 </div>
 <div class="viewer" id="booksSheet" style="justify-content:flex-end;">
@@ -255,6 +262,14 @@ if(!it) return;
 var src = fullUrl(it);
 $('viewerImg').src = src || '';
 $('viewerImg').style.visibility = src ? '' : 'hidden';
+// 多張照片：主照片＋每一款的照片＋其他照片（官網的圖透過 wsrv 縮小，不經過 Supabase）
+var pics = [], seen = {};
+function addPic(big, th, label){ if(!big || seen[big]) return; seen[big] = 1; pics.push({ big: big, th: th || big, t: label || '' }); }
+if(src) addPic(src, thumbUrl(it) || src, '');
+(it.o || []).forEach(function(o){ var u = it.op && it.op[o]; if(u) addPic(extBig(u), extThumb(u), o); });
+(it.x || []).forEach(function(u){ addPic(extBig(u), extThumb(u), ''); });
+$('viewerStrip').innerHTML = pics.length > 1 ? pics.map(function(p, i){ return '<button type="button" data-pic="' + i + '"' + (i === 0 ? ' class="is-on"' : '') + '><img src="' + esc(p.th) + '" alt="" loading="lazy"><span>' + esc(p.t) + '</span></button>'; }).join('') : '';
+$('viewerStrip').onclick = function(e){ var b = e.target.closest('[data-pic]'); if(!b) return; var p = pics[Number(b.getAttribute('data-pic'))]; $('viewerImg').src = p.big; $('viewerImg').style.visibility = ''; this.querySelectorAll('button').forEach(function(x){ x.classList.toggle('is-on', x === b); }); };
 var on = !!MINE[id], n = HEARTS[id] || 0, cn = charName(it.c);
 $('viewerPanel').innerHTML = (it.listed ? '<span style="display:inline-block;background:#16A34A;color:#fff;font-size:12px;font-weight:900;padding:3px 10px;border-radius:999px;margin-bottom:6px;">✅ 已上架，可以到網站喊單</span><br>' : '') + '<b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '')
 + priceHTML(it)
@@ -264,6 +279,8 @@ $('viewerPanel').innerHTML = (it.listed ? '<span style="display:inline-block;bac
 + '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>';
 $('viewer').classList.add('is-open');
 }
+function extBig(u){ return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=900' : 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=900&h=900&fit=inside'; }
+function extThumb(u){ return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=160' : 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=160&h=160&fit=inside'; }
 function closeViewer(){ $('viewer').classList.remove('is-open'); $('viewerImg').src = ''; }
 // ---------- 按愛心 ----------
 async function toggleHeart(id){
