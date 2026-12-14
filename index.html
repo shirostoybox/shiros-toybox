@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261213-2000';
+var APP_VERSION = '20261214-1800';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2112,6 +2112,15 @@ registerCategories(PRODUCTS);
 }
 // 管理員：手機記一個「我是管理員」的提示，下次打開就直接全部載入；第一次確認是管理員時，如果剛剛有省略關閉專區的商品，就重讀一次
 var PRODUCTS_SKIP_CLOSED = false;
+var CATALOG_LIGHT = false;   // 從圖鑑來上架的省流量模式（離開後台時才補抓首頁商品）
+function isCatalogLaunch(){
+try{
+if(!/[?&]view=admin\b/.test(window.location.search || '') || !isAdminHint()) return false;
+var d = JSON.parse(localStorage.getItem('catalogToImport') || 'null');
+return !!(d && d.text && Date.now() - Number(d.t || 0) < 30 * 60 * 1000);
+}catch(e){ return false; }
+}
+function leaveCatalogLight(){ if(!CATALOG_LIGHT) return; CATALOG_LIGHT = false; refreshShop(); }
 function isAdminHint(){ if(adminRole) return true; try{ return localStorage.getItem('admin_hint') === '1'; }catch(e){ return false; } }
 async function loadSiteSettings(){
 try{
@@ -2351,7 +2360,10 @@ document.getElementById('profileAvatar').src = currentUser.pictureUrl;
 document.getElementById('profileAvatarDetail').src = currentUser.pictureUrl;
 }
 showLoading('讀取商品中...');
-await Promise.all([loadProducts(), loadSiteSettings()]);
+// ❤️ 從圖鑑按 🚀 上架進來：先不抓首頁的商品清單（只要後台那一份），上架完也不重抓，省流量
+CATALOG_LIGHT = isCatalogLaunch();
+if(CATALOG_LIGHT){ LAST_PRODUCTS_LOAD = Date.now(); await loadSiteSettings(); }
+else await Promise.all([loadProducts(), loadSiteSettings()]);
 document.getElementById('app').style.display = 'block';
 document.getElementById('bottomNav').style.display = 'flex';
 hideLoading();
@@ -2458,6 +2470,7 @@ await renderAdminShell(catImp ? (catImp.mode === 'live' ? 'live' : 'products') :
 if(catImp) showToast('❤️ 從圖鑑帶來 ' + catImp.n + ' 款，選好上架到哪裡再按預覽');
 } else {
 showToast('沒有權限');
+leaveCatalogLight();
 }
 }
 async function renderAdminShell(startTab){
@@ -9282,6 +9295,15 @@ if(st){ st.textContent = '✕ 失敗：'+e.message; st.style.color = 'var(--igni
 btn.textContent = '完成：上架 '+okCount+' 件'+(failCount ? '・失敗 '+failCount+' 件' : '')+(photoFail ? '・'+photoFail+' 張照片要手動補' : '');
 showToast('批次上架完成 ♡');
 adminImportItems = null;
+if(CATALOG_LIGHT){
+// 從圖鑑來的：不重抓商品清單（省流量），要看再按
+btn.disabled = true;
+var rl = document.getElementById('impResult');
+if(rl) rl.insertAdjacentHTML('beforeend', '<div style="margin-top:10px;padding:12px;border-radius:14px;background:#F0FDF4;border:1px solid #BBF7D0;font-size:13px;line-height:1.6;">🎉 上架完成！為了省流量，商品列表先不重新整理。<br>要看剛上架的商品再按下面的按鈕；不用看的話直接關掉這頁就好。<button type="button" class="btn btn--ghost btn--full" id="impReloadList" style="margin-top:8px;">🔄 看剛上架的商品</button></div>');
+var rlb = document.getElementById('impReloadList');
+if(rlb) rlb.onclick = async function(){ this.disabled = true; this.textContent = '讀取中…'; var keep2 = document.getElementById('impResult').innerHTML; await loadAdminProducts(); var rb2 = document.getElementById('impResult'); if(rb2){ rb2.innerHTML = keep2; var x2 = document.getElementById('impReloadList'); if(x2) x2.parentNode.remove(); } };
+return;
+}
 var keep = document.getElementById('impResult').innerHTML;
 await loadAdminProducts();
 var rb = document.getElementById('impResult'); if(rb){ rb.innerHTML = keep; var b2 = document.getElementById('impGo'); if(b2) b2.remove(); }
@@ -14789,6 +14811,7 @@ var zoneProds = (PRODUCTS || []).filter(function(p){ return p.liveZoneId === zon
 openShareMenu(title, zoneShareUrl(zone, ver), '四郎玩具箱・' + title, zoneProds);
 }
 function showView(name){
+if(CATALOG_LIGHT && name !== 'admin') leaveCatalogLight();
 updatePageUrl(name);
 var views = document.querySelectorAll('.view');
 for(var i=0;i<views.length;i++){ views[i].classList.toggle('is-active', views[i].getAttribute('data-view')===name); }
@@ -15034,7 +15057,7 @@ var SHOP_RESUME_GAP_ADMIN = 600000;
 document.addEventListener('visibilitychange', function(){
 if(document.visibilityState === 'visible'){
 checkForUpdate();
-if(!LAST_PRODUCTS_LOAD || Date.now() - LAST_PRODUCTS_LOAD >= ((adminRole || isAdminHint()) ? SHOP_RESUME_GAP_ADMIN : SHOP_RESUME_GAP)){
+if(!CATALOG_LIGHT && (!LAST_PRODUCTS_LOAD || Date.now() - LAST_PRODUCTS_LOAD >= ((adminRole || isAdminHint()) ? SHOP_RESUME_GAP_ADMIN : SHOP_RESUME_GAP))){
 LAST_PRODUCTS_LOAD = Date.now();
 refreshShop();
 }
