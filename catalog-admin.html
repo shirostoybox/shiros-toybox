@@ -216,6 +216,91 @@ items.forEach(function(it){ window.open(it._u || fullUrl(it), '_blank'); });
 }catch(e){ alert('下載失敗：' + e.message + '\n也可以長按編輯畫面上的大圖，選「儲存到照片」。'); }
 if(btn){ btn.disabled = false; btn.textContent = old; }
 }
+// ---------- 📸 社群圖片：社群不能放可以滑的卡片，所以做成「一次傳好幾張」的圖片 ----------
+// LINE 一次選好幾張照片傳出去，會合成「一則」相片訊息，客人點開可以往右滑，不會洗版
+function socWrap(ctx, text, maxW, maxLines){
+var out = [], line = '';
+for(var i = 0; i < text.length; i++){ var t = line + text[i]; if(ctx.measureText(t).width > maxW && line){ out.push(line); line = text[i]; if(out.length === maxLines) break; } else line = t; }
+if(out.length < maxLines && line) out.push(line);
+if(out.length === maxLines && (out.join('').length < text.length)){ var last = out[maxLines - 1]; while(last && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1); out[maxLines - 1] = last + '…'; }
+return out;
+}
+function socRound(ctx, x, y, w, h, r){ ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
+async function socImg(entry){ try{ return await loadImg(withBook(entry.bk, {}, function(){ return fullUrl(entry.it); }) + '&cv=1'); }catch(e){ return null; } }
+function socFit(ctx, im, x, y, w, h){ if(!im) return; var s = Math.min(w / im.naturalWidth, h / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s; ctx.drawImage(im, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih); }
+var SOC_FONT = '"Noto Sans TC", "PingFang TC", -apple-system, sans-serif';
+// 每款一張（直式 1080×1350）：大照片＋編號＋品名
+async function socSingle(entry, no){
+var cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350; var c = cv.getContext('2d');
+c.fillStyle = '#fff'; c.fillRect(0, 0, 1080, 1350);
+socFit(c, await socImg(entry), 40, 40, 1000, 1000);
+c.fillStyle = '#FFF1F5'; c.fillRect(0, 1080, 1080, 270);
+c.fillStyle = '#E0335F'; socRound(c, 40, 1110, 120, 120, 60); c.fill();
+c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 56px ' + SOC_FONT; c.fillText(String(no), 100, 1171);
+c.textAlign = 'left'; c.fillStyle = '#1F2937'; c.font = '900 50px ' + SOC_FONT;
+socWrap(c, entry.it.name || '', 840, 2).forEach(function(l, i){ c.fillText(l, 190, 1140 + i * 64); });
+c.fillStyle = '#9D174D'; c.font = '700 32px ' + SOC_FONT; c.fillText('❤️ 喜歡的到圖鑑按收藏・四郎玩具箱', 190, 1300);
+return cv;
+}
+// 九宮格（1080×1240）：最多 9 款，每格有編號
+async function socGrid(list, startNo, title){
+var cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1240; var c = cv.getContext('2d');
+c.fillStyle = '#FFF1F5'; c.fillRect(0, 0, 1080, 1240);
+c.fillStyle = '#9D174D'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 52px ' + SOC_FONT;
+c.fillText(title, 540, 62);
+var cell = 340, gap = 15, x0 = (1080 - cell * 3 - gap * 2) / 2, y0 = 120;
+var ims = await Promise.all(list.map(socImg));
+for(var i = 0; i < list.length; i++){
+var x = x0 + (i % 3) * (cell + gap), y = y0 + Math.floor(i / 3) * (cell + gap);
+c.fillStyle = '#fff'; socRound(c, x, y, cell, cell, 22); c.fill();
+c.save(); socRound(c, x, y, cell, cell, 22); c.clip(); socFit(c, ims[i], x + 10, y + 10, cell - 20, cell - 66);
+c.fillStyle = 'rgba(255,255,255,.92)'; c.fillRect(x, y + cell - 58, cell, 58);
+c.fillStyle = '#1F2937'; c.textAlign = 'center'; c.font = '800 26px ' + SOC_FONT;
+c.fillText(socWrap(c, list[i].it.name || '', cell - 24, 1)[0] || '', x + cell / 2, y + cell - 29);
+c.restore();
+c.fillStyle = '#E0335F'; socRound(c, x + 10, y + 10, 58, 58, 29); c.fill();
+c.fillStyle = '#fff'; c.font = '900 30px ' + SOC_FONT; c.fillText(String(startNo + i), x + 39, y + 40);
+}
+c.fillStyle = '#9D174D'; c.font = '700 30px ' + SOC_FONT; c.fillText('❤️ 喜歡的到圖鑑按收藏・四郎玩具箱', 540, 1208);
+return cv;
+}
+function socialImages(entries){
+entries = (entries || []).filter(function(e){ return e && e.it && e.it.v; });
+if(!entries.length){ toast('先勾要放的商品（要有照片）'); return; }
+if(entries.length > 36){ alert('一次最多 36 款，請少勾一點'); return; }
+var title = entries[0].bk.title + (entries.every(function(e){ return isNewItem(e.it); }) ? '｜新品' : '');
+openModal('<h3>📸 做社群圖片（' + entries.length + ' 款）</h3><p class="hint">社群不能放可以滑的卡片，改成做好圖片存到相簿：到社群<b>一次選好幾張一起傳</b>，LINE 會合成「一則」相片，客人點開可以往右滑，不會洗版。最後再貼圖鑑連結，客人看到喜歡的就點進去收藏。</p>'
++ '<label class="f">標題（九宮格上面的字）</label><input class="t" id="socTitle" maxlength="20" value="' + esc(title) + '">'
++ '<button type="button" class="btn btn--pink btn--full" id="socGridBtn" style="margin-top:12px;">🧩 九宮格（' + Math.ceil(entries.length / 9) + ' 張圖，每張 9 款）</button>'
++ '<button type="button" class="btn btn--ghost btn--full" id="socOneBtn" style="margin-top:8px;">🖼 每款一張（' + entries.length + ' 張，大圖）</button>'
++ '<p class="msg" id="socMsg"></p><div id="socOut"></div>'
++ '<button type="button" class="btn btn--ghost btn--full" id="socClose" style="margin-top:10px;">關閉</button>');
+$('socClose').onclick = closeModal;
+async function run(mode){
+var msg = $('socMsg'); msg.style.color = 'var(--text)';
+$('socGridBtn').disabled = $('socOneBtn').disabled = true;
+try{
+var cvs = [], t = ($('socTitle').value || '').trim() || entries[0].bk.title;
+if(mode === 'grid'){ for(var i = 0; i < entries.length; i += 9){ msg.textContent = '做圖中… ' + (i / 9 + 1) + ' / ' + Math.ceil(entries.length / 9); cvs.push(await socGrid(entries.slice(i, i + 9), i + 1, t)); } }
+else { for(var j = 0; j < entries.length; j++){ msg.textContent = '做圖中… ' + (j + 1) + ' / ' + entries.length; cvs.push(await socSingle(entries[j], j + 1)); } }
+var files = [];
+for(var k = 0; k < cvs.length; k++){
+var blob = await new Promise(function(res){ cvs[k].toBlob(res, 'image/jpeg', 0.88); });
+files.push(new File([blob], (mode === 'grid' ? '九宮格' : '商品') + '-' + (k + 1) + '.jpg', { type: 'image/jpeg' }));
+}
+msg.style.color = 'var(--ok)'; msg.textContent = '✅ 做好了 ' + files.length + ' 張';
+$('socOut').innerHTML = '<button type="button" class="btn btn--full" id="socSave" style="margin-top:8px;">💾 存到相簿（' + files.length + ' 張）</button><p class="hint" style="margin-top:6px;">按了選「儲存 ' + files.length + ' 張影像」。存不了的話，長按下面的圖存起來。</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' + cvs.map(function(cv){ return '<img src="' + cv.toDataURL('image/jpeg', 0.7) + '" style="width:100%;border-radius:8px;">'; }).join('') + '</div>';
+$('socSave').onclick = async function(){
+if(navigator.canShare && navigator.canShare({ files: files })){ try{ await navigator.share({ files: files }); }catch(e){ if(e && e.name !== 'AbortError') alert('存不了：' + e.message + '，請長按下面的圖存起來'); } }
+else alert('這裡不能直接存，請長按下面的圖存起來');
+};
+}catch(e){ msg.style.color = 'var(--bad)'; msg.textContent = '做圖失敗：' + e.message; }
+$('socGridBtn').disabled = $('socOneBtn').disabled = false;
+}
+$('socGridBtn').onclick = function(){ run('grid'); };
+$('socOneBtn').onclick = function(){ run('one'); };
+}
+function isNewItem(it){ return !!(it && it.t && Date.now() - it.t < 7 * 24 * 3600 * 1000); }
 async function saveBook(){
 var r = await api('admin-catalog-save-book', { book: BOOK }, 60000);
 BOOK.ver = r.ver;
@@ -270,6 +355,7 @@ var totalHearts = 0; Object.keys(HEARTS).forEach(function(k){ totalHearts += HEA
 $('view').innerHTML =
 '<div class="card"><h2>📤 分享給客人</h2><p class="hint">分享整本圖鑑，客人點進去上面也能切換其他圖鑑。第一次分享會先做一張預覽大圖，要等幾秒。</p>'
 + '<button type="button" class="btn btn--pink btn--full" data-share="">🔗 分享整本（' + BOOK.items.length + ' 款）</button>'
++ '<button type="button" class="btn btn--ghost btn--full" id="socNewBtn" style="margin-top:8px;">📸 做社群圖片（最新 9 款）</button>'
 + '<a class="btn btn--ghost btn--full" href="/catalog.html?b=' + encodeURIComponent(BOOK.id) + '" style="margin-top:8px;text-decoration:none;display:flex;justify-content:center;align-items:center;">👀 看客人看到的樣子</a></div>'
 + (!IS_OWNER ? '' : '<div class="card"><h2>📥 匯入商品</h2><p class="hint">貼上 Claude 整理好的圖鑑清單，系統會自動抓照片、存到 Cloudflare。可以分好幾次匯入，同一個角色、同名的商品會自動跳過。</p>'
 + '<textarea class="t code" id="impText" placeholder=\'[{ "name":"史努比 和風口金包", "jp":"スヌーピー 和風がま口 (SAKURA Style)", "jpy":1760, "char":"Snoopy", "img":"https://…jpg" }]\'></textarea>'
@@ -282,7 +368,7 @@ $('view').innerHTML =
 + '<button type="button" class="btn btn--ghost btn--sm" id="selAllBtn">☑️ 全選這頁</button>'
 + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="recountBtn">🔄 重新計算愛心</button>' : '') + '</div>'
 + '<div id="itemList"></div>'
-+ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
++ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="socSelBtn">📸 社群圖</button><button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
 + (!IS_OWNER ? '' : '<div class="card"><h2>⚙️ 圖鑑設定</h2>'
 + '<label class="f">圖鑑名稱</label><input class="t" id="setTitle" value="' + esc(BOOK.title) + '">'
 + '<label class="f">說明（客人會看到，可以不填）</label><textarea class="t" id="setSub" placeholder="例如：2027 年 1 月 福岡連線可以帶回來">' + esc(BOOK.sub) + '</textarea>'
@@ -417,6 +503,12 @@ try{ await api('admin-catalog-delete-book', { bookId: BOOK.id }, 90000); toast('
 }
 // 老闆、小幫手都有的：搜尋、排序、全選、下載、複製
 function bindBookCommon(){
+$('socSelBtn').addEventListener('click', function(){ var list = BOOK.items.filter(function(it){ return SEL[it.id]; }); socialImages(list.map(function(it){ return { bk: BOOK, it: it }; })); });
+if($('socNewBtn')) $('socNewBtn').addEventListener('click', function(){
+var list = BOOK.items.filter(function(it){ return it.v; }).map(function(it, i){ return { it: it, i: i }; });
+list.sort(function(a, b){ return (Number(b.it.t) || 0) - (Number(a.it.t) || 0) || a.i - b.i; });
+socialImages(list.slice(0, 9).map(function(x){ return { bk: BOOK, it: x.it }; }));
+});
 $('launchSelBtn').addEventListener('click', function(){ launchItems(Object.keys(SEL)); });
 $('searchBox').addEventListener('input', function(){ SEARCH = this.value.trim(); renderItems(); });
 $('sortBtn').addEventListener('click', function(){ SORT = SORT === 'hot' ? 'default' : 'hot'; this.textContent = SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序'; renderItems(); });
@@ -1094,12 +1186,13 @@ $('view').innerHTML = '<div class="card items"><h2>🔥 有人收藏的商品（
 + '<div class="chips" id="rkOnly"></div><div class="chips" id="rkBooks"></div>'
 + '<div class="row" style="margin-bottom:6px;"><button type="button" class="btn btn--ghost btn--sm" id="rkAll">☑️ 全選這頁</button></div>'
 + '<div id="rkList"></div>'
-+ '<div class="selbar" id="rkBar"><span id="rkText"></span><button type="button" class="btn btn--pink btn--sm" id="rkLaunch">🚀 上架</button>' + '<button type="button" class="btn btn--ghost btn--sm" id="rkDl">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="rkCopy">📋 複製</button><button type="button" class="btn btn--ghost btn--sm" id="rkClear">取消</button></div></div>';
++ '<div class="selbar" id="rkBar"><span id="rkText"></span><button type="button" class="btn btn--pink btn--sm" id="rkLaunch">🚀 上架</button>' + '<button type="button" class="btn btn--ghost btn--sm" id="rkSoc">📸 社群圖</button><button type="button" class="btn btn--ghost btn--sm" id="rkDl">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="rkCopy">📋 複製</button><button type="button" class="btn btn--ghost btn--sm" id="rkClear">取消</button></div></div>';
 $('rkBooks').innerHTML = bookIds.length > 1 ? '<button type="button" class="chip' + (!RBOOK ? ' is-on' : '') + '" data-rkb="">全部圖鑑</button>' + bookIds.map(function(b){ return '<button type="button" class="chip' + (RBOOK === b.id ? ' is-on' : '') + '" data-rkb="' + esc(b.id) + '">' + esc(b.title) + '</button>'; }).join('') : '';
 $('rkAll').onclick = function(){ rankVisible().forEach(function(x){ RSEL[x.bk.id + '/' + x.it.id] = 1; }); renderRank(); };
 $('rkClear').onclick = function(){ RSEL = {}; renderRank(); };
 if($('rkLaunch')) $('rkLaunch').onclick = function(){ launchEntries(rankSelected()); };
 $('rkCopy').onclick = function(){ copyEntries(rankSelected()); };
+$('rkSoc').onclick = function(){ socialImages(rankSelected()); };
 $('rkDl').onclick = function(){
 var sel = rankSelected();
 if(sel.length > 20){ alert('一次最多下載 20 張，請少勾一點'); return; }
