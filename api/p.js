@@ -72,16 +72,16 @@ function sendPage(res, o) {
   const html = '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>' + esc(o.title) + '</title>'
-    + '<meta name="description" content="' + esc(o.desc) + '">'
+    + (o.bare ? '' : '<meta name="description" content="' + esc(o.desc) + '">')
     + '<meta property="og:type" content="website">'
     + '<meta property="og:site_name" content="四郎玩具箱">'
-    + '<meta property="og:title" content="' + esc(o.title) + '">'
-    + '<meta property="og:description" content="' + esc(o.desc) + '">'
+    + '<meta property="og:title" content="' + (o.bare ? '\u200b' : esc(o.title)) + '">'
+    + (o.bare ? '' : '<meta property="og:description" content="' + esc(o.desc) + '">')
     + '<meta property="og:url" content="' + esc(o.pageUrl) + '">'
     + (o.image ? '<meta property="og:image" content="' + esc(o.image) + '">' : '')
     + '<meta name="twitter:card" content="summary_large_image">'
-    + '<meta name="twitter:title" content="' + esc(o.title) + '">'
-    + '<meta name="twitter:description" content="' + esc(o.desc) + '">'
+    + '<meta name="twitter:title" content="' + (o.bare ? '\u200b' : esc(o.title)) + '">'
+    + (o.bare ? '' : '<meta name="twitter:description" content="' + esc(o.desc) + '">')
     + (o.image ? '<meta name="twitter:image" content="' + esc(o.image) + '">' : '')
     + '<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#171A24;color:#F3F4F8;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;text-align:center;padding:24px;box-sizing:border-box}'
     + 'img{width:160px;height:160px;object-fit:cover;border-radius:18px;background:#fff}a{color:#2FD8C9;font-weight:700}</style>'
@@ -272,9 +272,11 @@ async function catalogPage(req, res) {
     } catch (e) { /* 讀不到就用一般的預覽 */ }
   }
   const host = (req.headers && req.headers.host) || 'shiros-toybox.vercel.app';
-  const pageUrl = 'https://' + host + '/g/' + bookId + (ck ? '/' + ck : '');
+  const ver = String((req.query && req.query.v) || '').replace(/[^0-9a-z]/gi, '').slice(0, 16);
+  const pageUrl = 'https://' + host + '/g/' + bookId + (ck ? '/' + ck : '') + (ver ? '?v=' + ver : '');
   const goUrl = 'https://liff.line.me/' + LIFF_ID + '?view=catalog&b=' + bookId + (ck ? '&c=' + ck : '');
-  sendPage(res, { title, desc: '看到喜歡的按 ❤️ 收藏，會優先找尋商品＋開放喊單', image, pageUrl, goUrl, heading: title });
+  // bare：LINE 預覽只放圖片（分享的訊息本身已經有文字，圖片下面不要再重複）
+  sendPage(res, { title, desc: '', image, pageUrl, goUrl, heading: title, bare: !!image });
 }
 
 module.exports = async (req, res) => {
