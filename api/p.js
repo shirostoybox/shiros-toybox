@@ -275,8 +275,9 @@ async function catalogPage(req, res) {
   const ver = String((req.query && req.query.v) || '').replace(/[^0-9a-z]/gi, '').slice(0, 16);
   const pageUrl = 'https://' + host + '/g/' + bookId + (ck ? '/' + ck : '') + (ver ? '?v=' + ver : '');
   const goUrl = 'https://liff.line.me/' + LIFF_ID + '?view=catalog&b=' + bookId + (ck ? '&c=' + ck : '');
-  // bare：LINE 預覽只放圖片（分享的訊息本身已經有文字，圖片下面不要再重複）
-  sendPage(res, { title, desc: '', image, pageUrl, goUrl, heading: title, bare: !!image });
+  // 貼網址時 LINE 一定會在圖片下面放標題（拿掉標題它會改抓網頁裡的字，更亂），所以保留簡短的標題＋說明；
+  // 想要整張都是圖片，從圖鑑管理按分享（用 LINE 的分享選單送圖片卡片）
+  sendPage(res, { title, desc: '看到喜歡的按 ❤️ 收藏，會優先找尋商品＋開放喊單', image, pageUrl, goUrl, heading: title });
 }
 
 module.exports = async (req, res) => {
