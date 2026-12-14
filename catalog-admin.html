@@ -1074,45 +1074,25 @@ return BOOK.items.filter(function(it){ return it.t && it.t > BOOK.shared; }).sor
 }
 async function makeCover(k, opt){
 opt = opt || {};
-var upd = (!k && opt.upd) ? sinceShareItems() : [];
-var updN = upd.length;
-var items = updN ? upd.filter(function(it){ return it.v; }) : BOOK.items.filter(function(it){ return it.v && inKey(it, k); });
-var ord = {}; BOOK.items.forEach(function(it, i){ ord[it.id] = i; });
-if(!updN) items.sort(function(a, b){ return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || ord[a.id] - ord[b.id]; });
-items = items.slice(0, 3);
-if(!items.length) return 0;
+var updN = (!k && opt.upd) ? sinceShareItems().length : 0;
+// 預覽大圖只放名稱（商品照片改用「📸 社群圖片」傳），乾淨好認；更新新品：奶油黃底＋「🆕 更新新品 N 款」
 var cv = document.createElement('canvas'); cv.width = 1200; cv.height = 630;
 var ctx = cv.getContext('2d');
-// 一般：粉紅底；更新新品：奶油黃底＋「🆕 更新新品 N 款」
 ctx.fillStyle = updN ? '#FFF3C4' : '#FFE6EE'; ctx.fillRect(0, 0, 1200, 630);
-var size = 360, gap = 30, total = items.length * size + (items.length - 1) * gap, x0 = Math.round((1200 - total) / 2);
-for(var i = 0; i < items.length; i++){
-var x = x0 + i * (size + gap), y = 40;
-ctx.fillStyle = '#fff'; ctx.fillRect(x, y, size, size);
-try{
-var im = await loadImg(fullUrl(items[i]) + '&cv=1');   // 加參數：避免用到沒有跨網域權限的舊快取，畫布才不會被鎖住
-var s = Math.min(size / im.naturalWidth, size / im.naturalHeight), w = im.naturalWidth * s, h = im.naturalHeight * s;
-ctx.drawImage(im, x + (size - w) / 2, y + (size - h) / 2, w, h);
-}catch(e){}
-}
-var cnt = BOOK.items.filter(function(it){ return inKey(it, k); }).length;
 var title = (k ? keyName(k) + '｜' : '') + BOOK.title;
-if(updN){
+var F = '"Noto Sans TC", "PingFang TC", -apple-system, sans-serif';
 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-var fs2 = 60; ctx.font = '900 ' + fs2 + 'px "Noto Sans TC", -apple-system, sans-serif';
-var line = title + '　更新新品 ' + updN + ' 款';
-while(ctx.measureText(line).width > 1080 && fs2 > 32){ fs2 -= 2; ctx.font = '900 ' + fs2 + 'px "Noto Sans TC", -apple-system, sans-serif'; }
+var fs = 170; ctx.font = '900 ' + fs + 'px ' + F;
+while(ctx.measureText(title).width > 1080 && fs > 60){ fs -= 4; ctx.font = '900 ' + fs + 'px ' + F; }
+ctx.fillStyle = updN ? '#9A3412' : '#9D174D';
+ctx.fillText(title, 600, updN ? 250 : 315);
+if(updN){
+var line = '🆕 更新新品 ' + updN + ' 款';
+ctx.font = '900 64px ' + F;
+var bw = ctx.measureText(line).width + 110, bx = 600 - bw / 2;
 ctx.fillStyle = '#D9480F'; ctx.beginPath();
-var bw = Math.min(1160, ctx.measureText(line).width + 120), bx = 600 - bw / 2;
-ctx.roundRect ? ctx.roundRect(bx, 452, bw, 120, 60) : ctx.rect(bx, 452, bw, 120); ctx.fill();
-ctx.fillStyle = '#fff'; ctx.fillText(line, 600, 514);
-}else{
-ctx.fillStyle = '#9D174D'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-var fs = 56; ctx.font = '900 ' + fs + 'px "Noto Sans TC", -apple-system, sans-serif';
-while(ctx.measureText(title).width > 1120 && fs > 30){ fs -= 2; ctx.font = '900 ' + fs + 'px "Noto Sans TC", -apple-system, sans-serif'; }
-ctx.fillText(title, 600, 482);
-ctx.fillStyle = '#E0335F'; ctx.font = '700 34px "Noto Sans TC", -apple-system, sans-serif';
-ctx.fillText('❤️ 共 ' + cnt + ' 款・喜歡的按收藏', 600, 562);
+ctx.roundRect ? ctx.roundRect(bx, 400, bw, 116, 58) : ctx.rect(bx, 400, bw, 116); ctx.fill();
+ctx.fillStyle = '#fff'; ctx.fillText(line, 600, 460);
 }
 var key = k || '_';
 await api('admin-catalog-upload', { files: [{ path: 'catalog/cover/' + BOOK.id + (k ? '-' + k : '') + '.jpg', dataUrl: cv.toDataURL('image/jpeg', 0.85) }] }, 60000);
