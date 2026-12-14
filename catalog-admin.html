@@ -229,6 +229,11 @@ function socRound(ctx, x, y, w, h, r){ ctx.beginPath(); if(ctx.roundRect) ctx.ro
 async function socImg(entry){ try{ return await loadImg(withBook(entry.bk, {}, function(){ return fullUrl(entry.it); }) + '&cv=1'); }catch(e){ return null; } }
 function socFit(ctx, im, x, y, w, h){ if(!im) return; var s = Math.min(w / im.naturalWidth, h / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s; ctx.drawImage(im, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih); }
 var SOC_FONT = '"Noto Sans TC", "PingFang TC", -apple-system, sans-serif';
+// 最下面那行字：社群版／脆（Threads）版，可以自己改，改過會記在這支手機
+var SOC_FOOTS = { group: '❤️ 喜歡的到圖鑑按收藏・四郎玩具箱', threads: '🇯🇵 日本連線代購｜想要的留言編號＋私訊・四郎玩具箱' };
+try{ var sf = JSON.parse(localStorage.getItem('socFoots') || 'null'); if(sf && sf.group) SOC_FOOTS.group = sf.group; if(sf && sf.threads) SOC_FOOTS.threads = sf.threads; }catch(e){}
+var SOC_FOOT = SOC_FOOTS.group;
+function socFitText(c, t, maxW){ t = String(t || ''); while(t && c.measureText(t).width > maxW) t = t.slice(0, -1); return t; }
 // 每款一張（直式 1080×1350）：大照片＋編號＋品名
 async function socSingle(entry, no){
 var cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350; var c = cv.getContext('2d');
@@ -239,7 +244,7 @@ c.fillStyle = '#E0335F'; socRound(c, 40, 1110, 120, 120, 60); c.fill();
 c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 56px ' + SOC_FONT; c.fillText(String(no), 100, 1171);
 c.textAlign = 'left'; c.fillStyle = '#1F2937'; c.font = '900 50px ' + SOC_FONT;
 socWrap(c, entry.it.name || '', 840, 2).forEach(function(l, i){ c.fillText(l, 190, 1140 + i * 64); });
-c.fillStyle = '#9D174D'; c.font = '700 32px ' + SOC_FONT; c.fillText('❤️ 喜歡的到圖鑑按收藏・四郎玩具箱', 190, 1300);
+c.fillStyle = '#9D174D'; c.font = '700 32px ' + SOC_FONT; c.fillText(socFitText(c, SOC_FOOT, 850), 190, 1300);
 return cv;
 }
 // 九宮格（1080×1240）：最多 9 款，每格有編號
@@ -261,7 +266,7 @@ c.restore();
 c.fillStyle = '#E0335F'; socRound(c, x + 10, y + 10, 58, 58, 29); c.fill();
 c.fillStyle = '#fff'; c.font = '900 30px ' + SOC_FONT; c.fillText(String(startNo + i), x + 39, y + 40);
 }
-c.fillStyle = '#9D174D'; c.font = '700 30px ' + SOC_FONT; c.fillText('❤️ 喜歡的到圖鑑按收藏・四郎玩具箱', 540, 1208);
+c.fillStyle = '#9D174D'; c.font = '700 30px ' + SOC_FONT; c.fillText(socFitText(c, SOC_FOOT, 1020), 540, 1208);
 return cv;
 }
 function socialImages(entries){
@@ -271,12 +276,21 @@ if(entries.length > 36){ alert('一次最多 36 款，請少勾一點'); return;
 var title = entries[0].bk.title + (entries.every(function(e){ return isNewItem(e.it); }) ? '｜新品' : '');
 openModal('<h3>📸 做社群圖片（' + entries.length + ' 款）</h3><p class="hint">社群不能放可以滑的卡片，改成做好圖片存到相簿：到社群<b>一次選好幾張一起傳</b>，LINE 會合成「一則」相片，客人點開可以往右滑，不會洗版。最後再貼圖鑑連結，客人看到喜歡的就點進去收藏。</p>'
 + '<label class="f">標題（九宮格上面的字）</label><input class="t" id="socTitle" maxlength="20" value="' + esc(title) + '">'
++ '<label class="f">要用在哪裡（決定最下面那行字）</label><div class="row" style="gap:8px;"><button type="button" class="btn btn--sm" id="socUseG" style="flex:1;">💬 社群／群組</button><button type="button" class="btn btn--ghost btn--sm" id="socUseT" style="flex:1;">🧵 脆（Threads）</button></div>'
++ '<input class="t" id="socFoot" maxlength="34" style="margin-top:8px;" value="' + esc(SOC_FOOTS.group) + '"><p class="hint" style="margin:4px 0 0;">最下面那行字可以自己改，改過會記住，下次不用重打。</p>'
 + '<button type="button" class="btn btn--pink btn--full" id="socGridBtn" style="margin-top:12px;">🧩 九宮格（' + Math.ceil(entries.length / 9) + ' 張圖，每張 9 款）</button>'
 + '<button type="button" class="btn btn--ghost btn--full" id="socOneBtn" style="margin-top:8px;">🖼 每款一張（' + entries.length + ' 張，大圖）</button>'
 + '<p class="msg" id="socMsg"></p><div id="socOut"></div>'
 + '<button type="button" class="btn btn--ghost btn--full" id="socClose" style="margin-top:10px;">關閉</button>');
 $('socClose').onclick = closeModal;
+var socUse = 'group';
+function setUse(u){ SOC_FOOTS[socUse] = $('socFoot').value.trim() || SOC_FOOTS[socUse]; socUse = u; $('socFoot').value = SOC_FOOTS[u]; $('socUseG').className = 'btn btn--sm' + (u === 'group' ? '' : ' btn--ghost'); $('socUseT').className = 'btn btn--sm' + (u === 'threads' ? '' : ' btn--ghost'); $('socUseG').style.flex = $('socUseT').style.flex = '1'; }
+$('socUseG').onclick = function(){ setUse('group'); };
+$('socUseT').onclick = function(){ setUse('threads'); };
 async function run(mode){
+SOC_FOOT = $('socFoot').value.trim();
+SOC_FOOTS[socUse] = SOC_FOOT || SOC_FOOTS[socUse];
+try{ localStorage.setItem('socFoots', JSON.stringify(SOC_FOOTS)); }catch(e){}
 var msg = $('socMsg'); msg.style.color = 'var(--text)';
 $('socGridBtn').disabled = $('socOneBtn').disabled = true;
 try{
