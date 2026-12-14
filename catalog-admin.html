@@ -268,21 +268,8 @@ $('topTitle').textContent = BOOK.title;
 var counts = {}; BOOK.items.forEach(function(it){ counts[it.c] = (counts[it.c] || 0) + 1; });
 var totalHearts = 0; Object.keys(HEARTS).forEach(function(k){ totalHearts += HEARTS[k]; });
 $('view').innerHTML =
-'<div class="card"><h2>📤 分享給客人</h2><p class="hint">分享整本，或只分享某個分頁、某個角色（客人點進去會直接停在那裡）。第一次分享會先做一張預覽大圖，要等幾秒。</p>'
-+ '<button type="button" class="btn btn--pink btn--full" data-share="">🔗 分享整本（' + BOOK.items.length + ' 款）</button>'
-+ '<div class="chars" style="margin-top:10px;">' + (BOOK.chars.length ? BOOK.chars.map(function(c){
-return '<div class="c"><b>' + esc(c.name) + '<small>' + (counts[c.k] || 0) + ' 款</small></b>'
-+ (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" data-rename="' + esc(c.k) + '">✏️</button>' : '')
-+ (counts[c.k] ? '<button type="button" class="btn btn--sm" data-share="' + esc(c.k) + '">🔗 分享</button>' : (IS_OWNER ? '<button type="button" class="btn btn--danger btn--sm" data-delchar="' + esc(c.k) + '">刪除</button>' : '')) + '</div>';
-}).join('') : '<p class="hint" style="margin:0;">還沒有分頁，匯入商品時會自動建立。</p>') + '</div>'
-+ '<h2 style="margin-top:16px;">👤 依角色分享</h2><p class="hint">一款可以同時屬於好幾個角色（例如「史努比＆糊塗塌客」兩個都會出現）。</p>'
-+ (IS_OWNER ? '<div class="row" style="margin-bottom:6px;"><button type="button" class="btn btn--ghost btn--sm" id="autoRoleBtn">🔤 依名稱自動分角色</button><button type="button" class="btn btn--ghost btn--sm" id="addRoleBtn">＋ 新增角色</button></div>' : '')
-+ '<div class="chars">' + (BOOK.roles.length ? BOOK.roles.map(function(c){
-var n = BOOK.items.filter(function(it){ return inKey(it, c.k); }).length;
-return '<div class="c"><b>' + esc(c.name) + '<small>' + n + ' 款</small></b>'
-+ (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" data-rrename="' + esc(c.k) + '">✏️</button>' : '')
-+ (n ? '<button type="button" class="btn btn--sm" data-share="' + esc(c.k) + '">🔗 分享</button>' : (IS_OWNER ? '<button type="button" class="btn btn--danger btn--sm" data-rdel="' + esc(c.k) + '">刪除</button>' : '')) + '</div>';
-}).join('') : '<p class="hint" style="margin:0;">' + (IS_OWNER ? '還沒有角色。按「🔤 依名稱自動分角色」，系統會從品名找出史努比、糊塗塌客、奧拉夫…自動分好。' : '這本沒有分角色。') + '</p>') + '</div></div>'
+'<div class="card"><h2>📤 分享給客人</h2><p class="hint">分享整本圖鑑，客人點進去上面也能切換其他圖鑑。第一次分享會先做一張預覽大圖，要等幾秒。</p>'
++ '<button type="button" class="btn btn--pink btn--full" data-share="">🔗 分享整本（' + BOOK.items.length + ' 款）</button></div>'
 + (!IS_OWNER ? '' : '<div class="card"><h2>📥 匯入商品</h2><p class="hint">貼上 Claude 整理好的圖鑑清單，系統會自動抓照片、存到 Cloudflare。可以分好幾次匯入，同一個角色、同名的商品會自動跳過。</p>'
 + '<textarea class="t code" id="impText" placeholder=\'[{ "name":"史努比 和風口金包", "jp":"スヌーピー 和風がま口 (SAKURA Style)", "jpy":1760, "char":"Snoopy", "img":"https://…jpg" }]\'></textarea>'
 + '<button type="button" class="btn btn--full" id="impBtn" style="margin-top:10px;">開始匯入</button><p class="msg" id="impMsg"></p></div>')
@@ -409,8 +396,8 @@ $('selText').textContent = '已勾 ' + n + ' 款';
 function bindBook(){
 if(!IS_OWNER){ bindBookCommon(); return; }
 $('impBtn').addEventListener('click', runImport);
-$('autoRoleBtn').addEventListener('click', autoRoles);
-$('addRoleBtn').addEventListener('click', function(){ openModal('<h3>＋ 新增角色</h3><input class="t" id="nrName" placeholder="例如：史努比"><button type="button" class="btn btn--full" id="nrOk" style="margin-top:10px;">新增</button><button type="button" class="btn btn--ghost btn--full" id="nrNo" style="margin-top:8px;">取消</button>'); $('nrName').focus(); $('nrNo').onclick = closeModal; $('nrOk').onclick = async function(){ var v = $('nrName').value.trim(); if(!v) return; roleKeyFor(v); try{ await saveBook(); closeModal(); renderBook(); }catch(e){ alert('儲存失敗：' + e.message); } }; });
+if($('autoRoleBtn')) $('autoRoleBtn').addEventListener('click', autoRoles);
+if($('addRoleBtn')) $('addRoleBtn').addEventListener('click', function(){ openModal('<h3>＋ 新增角色</h3><input class="t" id="nrName" placeholder="例如：史努比"><button type="button" class="btn btn--full" id="nrOk" style="margin-top:10px;">新增</button><button type="button" class="btn btn--ghost btn--full" id="nrNo" style="margin-top:8px;">取消</button>'); $('nrName').focus(); $('nrNo').onclick = closeModal; $('nrOk').onclick = async function(){ var v = $('nrName').value.trim(); if(!v) return; roleKeyFor(v); try{ await saveBook(); closeModal(); renderBook(); }catch(e){ alert('儲存失敗：' + e.message); } }; });
 $('roleSelBtn').addEventListener('click', roleSelected);
 $('moveSelBtn').addEventListener('click', moveSelected);
 bindBookCommon();
