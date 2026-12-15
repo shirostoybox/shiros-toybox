@@ -317,6 +317,35 @@ $('socGridBtn').onclick = function(){ run('grid'); };
 if($('socOneBtn')) $('socOneBtn').onclick = function(){ run('one'); };
 }
 function isNewItem(it){ return !!(it && it.t && Date.now() - it.t < 7 * 24 * 3600 * 1000); }
+// 👀 誰看過這本：名字、最近一次、看了幾次、按了幾款 ❤️（老闆和小幫手不算）
+function agoStr(t){
+var d = (Date.now() - new Date(t).getTime()) / 1000;
+if(d < 60) return '剛剛'; if(d < 3600) return Math.floor(d / 60) + ' 分鐘前'; if(d < 86400) return Math.floor(d / 3600) + ' 小時前';
+var dt = new Date(t); return (dt.getMonth() + 1) + '/' + dt.getDate() + ' ' + ('0' + dt.getHours()).slice(-2) + ':' + ('0' + dt.getMinutes()).slice(-2);
+}
+async function showViews(){
+openModal('<h3>👀 誰看過「' + esc(BOOK.title) + '」</h3><p class="hint" id="vwMsg">讀取中…</p><div id="vwList"></div><button type="button" class="btn btn--full" id="vwX" style="margin-top:12px;">關閉</button>');
+$('vwX').onclick = closeModal;
+var r;
+try{ r = await api('admin-catalog-views', { bookId: BOOK.id }, 30000); }catch(e){ $('vwMsg').style.color = 'var(--bad)'; $('vwMsg').textContent = e.message; return; }
+var us = (r && r.users) || [];
+if(!us.length){ $('vwMsg').textContent = '還沒有人看過（只記得到用 LINE 打開的客人；老闆和小幫手不算）'; return; }
+var day0 = new Date(); day0.setHours(0, 0, 0, 0);
+var today = us.filter(function(u){ return new Date(u.last).getTime() >= day0.getTime(); }).length;
+var noHeart = us.filter(function(u){ return !u.hearts; }).length;
+var only = false;
+function paint(){
+var list = only ? us.filter(function(u){ return !u.hearts; }) : us;
+$('vwMsg').innerHTML = '共 <b>' + us.length + '</b> 人看過・今天 <b>' + today + '</b> 人・看了沒收藏 <b>' + noHeart + '</b> 人'
++ '<br><button type="button" class="chip' + (only ? ' is-on' : '') + '" id="vwOnly" style="margin-top:8px;">只看「看了沒收藏」的人</button>';
+$('vwOnly').onclick = function(){ only = !only; paint(); };
+$('vwList').innerHTML = list.map(function(u){
+return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 2px;border-bottom:1px solid #ECE8EE;"><div style="min-width:0;"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(u.name) + '</b><small style="color:var(--muted);">' + agoStr(u.last) + '・看 ' + u.cnt + ' 次' + (u.cnt > 1 ? '・第一次 ' + agoStr(u.first) : '') + '</small></div>'
++ '<span style="flex:0 0 auto;align-self:center;font-size:13px;font-weight:700;color:' + (u.hearts ? '#E0335F' : 'var(--muted)') + ';">' + (u.hearts ? '❤️ ' + u.hearts + ' 款' : '沒有收藏') + '</span></div>';
+}).join('');
+}
+paint();
+}
 async function saveBook(){
 var r = await api('admin-catalog-save-book', { book: BOOK }, 60000);
 BOOK.ver = r.ver;
@@ -371,6 +400,7 @@ var totalHearts = 0; Object.keys(HEARTS).forEach(function(k){ totalHearts += HEA
 $('view').innerHTML =
 '<div class="card"><h2>📤 分享給客人</h2><p class="hint">分享整本圖鑑，客人點進去上面也能切換其他圖鑑。第一次分享會先做一張預覽大圖，要等幾秒。</p>'
 + '<button type="button" class="btn btn--pink btn--full" data-share="">🔗 分享整本（' + BOOK.items.length + ' 款）</button>'
++ '<button type="button" class="btn btn--ghost btn--full" id="viewsBtn" style="margin-top:8px;">👀 誰看過這本</button>'
 + '<button type="button" class="btn btn--ghost btn--full" id="socNewBtn" style="margin-top:8px;">📸 做社群圖片（選最新幾款）</button>'
 + '<a class="btn btn--ghost btn--full" href="/catalog.html?b=' + encodeURIComponent(BOOK.id) + '" style="margin-top:8px;text-decoration:none;display:flex;justify-content:center;align-items:center;">👀 看客人看到的樣子</a></div>'
 + (!IS_OWNER ? '' : '<div class="card"><h2>📥 匯入商品</h2><p class="hint">貼上 Claude 整理好的圖鑑清單，系統會自動抓照片、存到 Cloudflare。可以分好幾次匯入，同一個角色、同名的商品會自動跳過。</p>'
@@ -519,6 +549,7 @@ try{ await api('admin-catalog-delete-book', { bookId: BOOK.id }, 90000); toast('
 }
 // 老闆、小幫手都有的：搜尋、排序、全選、下載、複製
 function bindBookCommon(){
+if($('viewsBtn')) $('viewsBtn').addEventListener('click', showViews);
 $('socSelBtn').addEventListener('click', function(){ var list = BOOK.items.filter(function(it){ return SEL[it.id]; }); socialImages(list.map(function(it){ return { bk: BOOK, it: it }; })); });
 if($('socNewBtn')) $('socNewBtn').addEventListener('click', function(){
 var list = BOOK.items.filter(function(it){ return it.v; }).map(function(it, i){ return { it: it, i: i }; });
