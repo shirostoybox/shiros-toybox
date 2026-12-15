@@ -620,7 +620,10 @@ var ck = charKeyFor(x.char || x.character || x.chara || '');
 var dupIt = BOOK.items.filter(function(it){ return it.name === name && it.c === ck; })[0];
 if(dupIt){
 // 已經有了：只補上官網照片（之前選照片時被清掉的），不動原本的照片和資料
-if(Array.isArray(x.gallery) && x.gallery.length && !(dupIt.g && dupIt.g.length)){ dupIt.g = x.gallery.map(String).filter(function(u){ return /^https:\/\//.test(u); }).slice(0, 20); if(dupIt.v) dupIt.gp = 1; patched++; }
+var ng = Array.isArray(x.gallery) ? x.gallery.map(String).filter(function(u){ return /^https:\/\//.test(u); }) : [];
+var hadG = !!(dupIt.g && dupIt.g.length), og = (dupIt.g || []).slice(), more = 0;
+ng.forEach(function(u){ if(og.indexOf(u) === -1 && og.length < 20){ og.push(u); more++; } });
+if(more){ dupIt.g = og; if(!hadG && dupIt.v) dupIt.gp = 1; patched++; }   // 已經有了：只補上沒有的官網照片，不動原本的資料
 else skipped++;
 return;
 }
@@ -724,6 +727,10 @@ openModal('<h3>✏️ 編輯</h3>'
 : '<div style="margin-top:12px;padding:12px;border-radius:16px;background:#F0F7FF;border:1.5px solid #BFDBFE;"><b style="font-size:14px;">🖼 上架時要一起帶的照片（<span id="pkN">' + (it.x || []).length + '</span> 張）</b><p class="hint" style="margin:4px 0 8px;">勾的照片會在 🚀 上架時變成商品的其他照片（細節、尺寸圖）。不用存 Cloudflare，上架時才抓。勾完記得按「儲存」。</p>'
 + pkGridHTML(it, true)
 + '<button type="button" class="btn btn--ghost btn--full btn--sm" id="pkMain" style="margin-top:8px;">⭐ 換主照片</button><p class="msg" id="pkMsg"></p></div>') : '')
++ '<details style="margin-top:10px;padding:10px 12px;border-radius:14px;background:#F7F5F8;"><summary style="font-weight:700;font-size:14px;">➕ 補其他照片（貼照片網址）</summary>'
++ '<p class="hint" style="margin:6px 0;">在官網長按照片 →「拷貝影像位址」，貼到下面，一行一個，可以一次貼很多。</p>'
++ '<textarea class="t" id="edAddG" style="min-height:70px;" placeholder="https://…jpg"></textarea>'
++ '<button type="button" class="btn btn--ghost btn--full btn--sm" id="edAddGBtn" style="margin-top:6px;">加進照片清單</button></details>'
 + '<div style="margin-top:12px;padding:12px;border-radius:16px;background:#F7F5F8;">'
 + '<div class="row"><div style="flex:1;"><label class="f" style="margin-top:0;">日幣</label><input class="t" id="edJpy" inputmode="numeric" value="' + esc(it.jpy || '') + '"></div>'
 + '<div style="flex:1;"><label class="f" style="margin-top:0;">匯率</label><input class="t" id="edRate" inputmode="decimal" value="' + esc(itemRate(it)) + '"></div></div>'
@@ -803,6 +810,20 @@ paintPk(XSEL);
 };
 function paintPk(sel){ document.querySelectorAll('#pkGrid [data-pk]').forEach(function(b){ var k = sel.indexOf(it.g[Number(b.getAttribute('data-pk'))]); b.style.borderColor = k === -1 ? '#EEE' : '#3B82F6'; b.querySelector('.pkn').textContent = k === -1 ? '' : String(k + 1); b.querySelector('.pkn').style.display = k === -1 ? 'none' : ''; }); if($('pkN')) $('pkN').textContent = sel.length; }
 if($('pkGrid') && !needPick(it)) paintPk(XSEL);
+// ➕ 補照片：網址加進官網照片清單（不存 Cloudflare；客人點開往右滑就看得到，上架時才抓）
+if($('edAddGBtn')) $('edAddGBtn').onclick = async function(){
+var us = String($('edAddG').value || '').match(/https:\/\/[^\s"'<>]+/g) || [];
+if(!us.length){ alert('沒有找到 https 開頭的照片網址'); return; }
+var had = !!(it.g && it.g.length), g = (it.g || []).slice(), add = 0;
+if(!had && it.m) g.push(it.m);
+us.forEach(function(u){ if(g.indexOf(u) === -1 && g.length < 20){ g.push(u); add++; } });
+if(!add){ toast('這些照片已經在清單裡了'); return; }
+it.g = g; if(!had && it.v) it.gp = 1;
+this.disabled = true;
+try{ await saveBook(); }catch(e){ this.disabled = false; alert('儲存失敗：' + e.message); return; }
+toast('加了 ' + add + ' 張' + (g.length >= 20 ? '（最多 20 張）' : ''));
+editItem(it.id);
+};
 if($('pkMain')) $('pkMain').onclick = function(){ it.x = XSEL.slice(); it.gp = 0; editItem(it.id); };
 // 📷 點官網照片 → 換成這一款的照片 → 存好自動跳下一款待選的
 function nextPick(){ var nx = BOOK.items.filter(function(x){ return x !== it && needPick(x); })[0]; if(nx) setTimeout(function(){ editItem(nx.id); }, 150); else { closeModal(); toast('照片都選好了 👍'); } }
