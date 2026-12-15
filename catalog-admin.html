@@ -230,8 +230,8 @@ async function socImg(entry){ try{ return await loadImg(withBook(entry.bk, {}, f
 function socFit(ctx, im, x, y, w, h){ if(!im) return; var s = Math.min(w / im.naturalWidth, h / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s; ctx.drawImage(im, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih); }
 var SOC_FONT = '"Noto Sans TC", "PingFang TC", -apple-system, sans-serif';
 // 最下面那行字：社群版／脆（Threads）版，可以自己改，改過會記在這支手機
-var SOC_FOOTS = { group: '❤️ 喜歡的到圖鑑按收藏・四郎玩具箱', threads: '🇯🇵 日本連線代購｜想要的留言編號＋私訊・四郎玩具箱' };
-try{ var sf = JSON.parse(localStorage.getItem('socFoots') || 'null'); if(sf && sf.group) SOC_FOOTS.group = sf.group; if(sf && sf.threads) SOC_FOOTS.threads = sf.threads; }catch(e){}
+var SOC_FOOTS = { group: '❤️ 喜歡的到圖鑑按收藏・四郎玩具箱', threads: '🇯🇵 日本連線代購｜歡迎留言編號詢問♡' };
+try{ var sf = JSON.parse(localStorage.getItem('socFoots') || 'null'); if(sf && sf.group) SOC_FOOTS.group = sf.group; if(sf && sf.threads && sf.threads !== '🇯🇵 日本連線代購｜想要的留言編號＋私訊・四郎玩具箱') SOC_FOOTS.threads = sf.threads; }catch(e){}
 var SOC_FOOT = SOC_FOOTS.group;
 function socFitText(c, t, maxW){ t = String(t || ''); while(t && c.measureText(t).width > maxW) t = t.slice(0, -1); return t; }
 // 每款一張（直式 1080×1350）：大照片＋編號＋品名
