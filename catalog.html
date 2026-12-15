@@ -308,8 +308,10 @@ $('viewerPanel').innerHTML = (it.listed ? '<span style="display:inline-block;bac
 + '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>';
 $('viewer').classList.add('is-open');
 }
-function extBig(u){ return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=900' : 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=900&h=900&fit=inside'; }
-function extThumb(u){ return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=160' : 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=160&h=160&fit=inside'; }
+// 官網照片：Shopify 直接縮圖；其他日本網站（例如 amiami）會擋縮圖服務，改經我們東京的中繼抓一次，縮圖服務會快取，之後不再打擾中繼
+function extSrc(u){ return /^https?:\/\/[^\/]+\.jp\//i.test(u) ? location.origin + '/api/img?u=' + encodeURIComponent(u) : u; }
+function extBig(u){ return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=900' : 'https://wsrv.nl/?url=' + encodeURIComponent(extSrc(u)) + '&w=900&h=900&fit=inside'; }
+function extThumb(u){ return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=160' : 'https://wsrv.nl/?url=' + encodeURIComponent(extSrc(u)) + '&w=160&h=160&fit=inside'; }
 function closeViewer(){ $('viewer').classList.remove('is-open'); $('viewerCar').innerHTML = ''; $('viewerCnt').textContent = ''; }
 // 一款的所有照片（大圖＋小圖＋標籤）
 function itemPics(it){
