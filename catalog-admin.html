@@ -476,6 +476,7 @@ return { label: '', list: [] };
 function thumbOf(u, w){
 u = String(u || '');
 if(/\/cdn\/shop\//.test(u)) return u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=' + w;
+if(/^https?:\/\/[^\/]+\.jp\//i.test(u)) u = location.origin + '/api/img?u=' + encodeURIComponent(u);   // amiami 這類會擋縮圖服務：經東京中繼
 return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=' + w + '&h=' + w + '&fit=inside';
 }
 // 🤖 AI 配照片：照片先在手機上縮成 512px 再送（很小），回傳每一款配哪一張
