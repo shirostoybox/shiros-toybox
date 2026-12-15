@@ -240,11 +240,11 @@ var cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350; va
 c.fillStyle = '#fff'; c.fillRect(0, 0, 1080, 1350);
 socFit(c, await socImg(entry), 40, 40, 1000, 1000);
 c.fillStyle = '#FFF1F5'; c.fillRect(0, 1080, 1080, 270);
-c.fillStyle = '#E0335F'; socRound(c, 40, 1110, 120, 120, 60); c.fill();
-c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 56px ' + SOC_FONT; c.fillText(String(no), 100, 1171);
-c.textAlign = 'left'; c.fillStyle = '#1F2937'; c.font = '900 50px ' + SOC_FONT;
-socWrap(c, entry.it.name || '', 840, 2).forEach(function(l, i){ c.fillText(l, 190, 1140 + i * 64); });
-c.fillStyle = '#9D174D'; c.font = '700 32px ' + SOC_FONT; c.fillText(socFitText(c, SOC_FOOT, 850), 190, 1300);
+// 每款一張：不標編號（編號只在九宮格用），名稱置中
+c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#1F2937'; c.font = '900 50px ' + SOC_FONT;
+var nl = socWrap(c, entry.it.name || '', 980, 2);
+nl.forEach(function(l, i){ c.fillText(l, 540, (nl.length > 1 ? 1140 : 1172) + i * 64); });
+c.fillStyle = '#9D174D'; c.font = '700 32px ' + SOC_FONT; c.fillText(socFitText(c, SOC_FOOT, 980), 540, 1300);
 return cv;
 }
 // 九宮格（1080×1240）：最多 9 款，每格有編號
