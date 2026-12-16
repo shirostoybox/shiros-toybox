@@ -361,7 +361,9 @@ $('view').innerHTML = (IS_OWNER
 ? '<div class="card"><p class="hint">把一整個系列放成圖鑑：客人看圖按 ❤️、按 💬 私訊問。圖鑑和照片都放在 Cloudflare，打開這一頁、客人來看圖鑑，幾乎都不用 Supabase 流量。</p><button type="button" class="btn btn--pink btn--full" id="newBookBtn">＋ 新增圖鑑</button></div>'
 : '<div class="card"><p class="hint">👋 小幫手模式：可以分享圖鑑、搜尋商品、看日幣和台幣定價、看誰按了 ❤️、下載照片、🚀 上架。新增、修改、刪除只有老闆可以。</p></div>')
 + '<div class="card"><button type="button" class="btn btn--pink btn--full" id="rankBtn">🔥 熱度總排行（全部圖鑑一起看）</button><p class="hint" style="margin:8px 0 0;">所有圖鑑有人按 ❤️ 的商品，依人數排好；可以直接勾選上架。</p></div>'
++ (IS_OWNER ? '<div class="card"><button type="button" class="btn btn--full" id="charBtn">👥 客人喜歡的角色</button><p class="hint" style="margin:8px 0 0;">從客人的喊單紀錄統計每個角色有誰買過；上架新品時就知道先私訊誰。</p></div>' : '')
 + '<div class="card books" id="bookList"><p class="hint">讀取中…</p></div>';
+if($('charBtn')) $('charBtn').addEventListener('click', showChars);
 if($('newBookBtn')) $('newBookBtn').addEventListener('click', newBook);
 $('rankBtn').addEventListener('click', showRank);
 try{
@@ -1220,6 +1222,107 @@ if(r){ $('shCardMsg').style.color = 'var(--ok)'; $('shCardMsg').textContent = '�
 };
 }catch(e){ alert('分享失敗：' + e.message); }
 if(btn){ btn.disabled = false; btn.textContent = old; }
+}
+// ---------- 👥 客人喜歡的角色（只有老闆）：統計全部在資料庫算好，這裡只拿結果 ----------
+var CHARS = null;
+async function copyText(t){
+var ok = false;
+try{ await navigator.clipboard.writeText(t); ok = true; }catch(e){}
+if(!ok){ try{ var ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, 999999); ok = document.execCommand('copy'); document.body.removeChild(ta); }catch(e){} }
+toast(ok ? '✅ 已複製 ' + (t ? t.split('\n').length : 0) + ' 個名字' : '複製失敗');
+}
+function dStr(t){ if(!t) return ''; var d = new Date(t); return (d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + '/' : '') + (d.getMonth() + 1) + '/' + d.getDate(); }
+async function showChars(){
+BOOK = null;
+$('backBtn').style.display = ''; $('homeBtn').style.display = 'none'; $('topTitle').textContent = '👥 客人喜歡的角色';
+$('view').innerHTML = '<div class="card"><p class="hint">統計中…</p></div>';
+try{ CHARS = await api('admin-char-stats', {}, 60000); }catch(e){ $('view').innerHTML = '<div class="card"><p class="msg" style="color:var(--bad);">' + esc(e.message) + '</p></div>'; return; }
+paintChars();
+}
+function paintChars(){
+var r = CHARS || {}, cs = r.chars || [], pend = r.pending || [];
+var used = cs.filter(function(c){ return c.buyers > 0; }), zero = cs.filter(function(c){ return !c.buyers; });
+$('view').innerHTML = (pend.length ? '<div class="card" style="border:2px solid #FCD34D;background:#FFFBEB;"><h2>🆕 找到新角色，幫我確認（' + pend.length + '）</h2><p class="hint" style="margin:0 0 8px;">按 ✅ 才會開始統計；不是角色的按 🙈，以後不會再問。</p>'
++ pend.map(function(c, i){ return '<div style="padding:10px 0;border-top:1px solid #FDE68A;"><b>' + esc(c.name) + '</b>' + (c.aliases.length ? ' <small style="color:var(--muted);">也叫：' + esc(c.aliases.join('、')) + '</small>' : '')
++ (c.examples.length ? '<br><small style="color:var(--muted);">例如：' + esc(c.examples.join('／')) + '</small>' : '')
++ '<div class="row" style="margin-top:6px;gap:6px;"><button type="button" class="btn btn--sm" data-pok="' + i + '" style="flex:1;">✅ 是角色</button><button type="button" class="btn btn--ghost btn--sm" data-pedit="' + i + '">✏️ 改了再加</button><button type="button" class="btn btn--ghost btn--sm" data-pno="' + i + '">🙈 不是</button></div></div>'; }).join('')
++ '</div>' : '')
++ '<div class="card"><button type="button" class="btn ' + (r.unmatched ? 'btn--pink' : 'btn--ghost') + ' btn--full" id="chScan">🔍 找新角色' + (r.unmatched ? '（有 ' + r.unmatched + ' 個商品名稱還沒認出角色）' : '') + '</button>'
++ '<p class="hint" style="margin:8px 0 0;">' + (r.unmatched ? 'AI 會看這些商品名稱，找出新角色給你確認（一次看 150 個）。' : '目前所有商品名稱都看過了，有新商品被喊單後這裡會再亮起來。') + '</p>'
++ '<button type="button" class="btn btn--ghost btn--full btn--sm" id="chAdd" style="margin-top:8px;">＋ 自己加角色</button><p class="msg" id="chMsg"></p></div>'
++ '<div class="card"><h2>📊 角色排行（' + used.length + ' 個角色有人買過）</h2><p class="hint" style="margin:0 0 8px;">點角色看是誰買的。測試單、缺貨取消的不算；規格有選角色的算規格，沒有才看商品名稱。</p>'
++ (used.length ? used.map(function(c){ return '<button type="button" class="chrow" data-ch="' + esc(c.name) + '" style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;padding:11px 4px;border:0;border-top:1px solid #ECE8EE;background:none;text-align:left;font:inherit;color:inherit;"><span style="min-width:0;"><b>' + esc(c.name) + '</b>' + (c.aliases.length ? '<br><small style="color:var(--muted);">' + esc(c.aliases.join('、')) + '</small>' : '') + '</span><span style="flex:0 0 auto;text-align:right;"><b style="color:#E0335F;">👥 ' + c.buyers + ' 人</b><br><small style="color:var(--muted);">' + c.qty + ' 件・最近 ' + dStr(c.last) + '</small></span></button>'; }).join('') : '<p class="hint">還沒有統計到，先按上面「🔍 找新角色」。</p>')
++ '</div>'
++ (zero.length ? '<div class="card"><h2>💤 還沒人買過（' + zero.length + '）</h2><div class="chips">' + zero.map(function(c){ return '<button type="button" class="chip" data-chedit="' + esc(c.name) + '">' + esc(c.name) + '</button>'; }).join('') + '</div><p class="hint" style="margin:6px 0 0;">點一下可以改名字、補其他寫法或刪掉。</p></div>' : '')
++ ((r.ignored || []).length ? '<div class="card"><p class="hint" style="margin:0;">🙈 不是角色：' + esc(r.ignored.join('、')) + '</p></div>' : '');
+$('chScan').onclick = scanChars;
+$('chAdd').onclick = function(){ editChar(null); };
+document.querySelectorAll('[data-ch]').forEach(function(b){ b.onclick = function(){ showCharBuyers(b.getAttribute('data-ch')); }; });
+document.querySelectorAll('[data-chedit]').forEach(function(b){ b.onclick = function(){ editChar(cs.filter(function(c){ return c.name === b.getAttribute('data-chedit'); })[0]); }; });
+document.querySelectorAll('[data-pok]').forEach(function(b){ b.onclick = function(){ var c = pend[+b.getAttribute('data-pok')]; saveChar({ name: c.name, aliases: c.aliases }, b); }; });
+document.querySelectorAll('[data-pno]').forEach(function(b){ b.onclick = function(){ var c = pend[+b.getAttribute('data-pno')]; saveChar({ name: c.name, aliases: c.aliases, ignored: true }, b); }; });
+document.querySelectorAll('[data-pedit]').forEach(function(b){ b.onclick = function(){ editChar(pend[+b.getAttribute('data-pedit')], true); }; });
+}
+async function saveChar(o, btn){
+if(btn) btn.disabled = true;
+try{ await api('admin-char-save', o, 30000); }catch(e){ if(btn) btn.disabled = false; alert(e.message); return false; }
+closeModal(); toast(o.ignored ? '好，以後不會再問' : '✅ 存好了，重新統計中'); await showChars(); return true;
+}
+async function scanChars(){
+var b = $('chScan'), m = $('chMsg'); b.disabled = true; m.style.color = 'var(--text)'; m.textContent = '🤖 AI 看商品名稱中…（約 10～40 秒）';
+try{ var r = await api('admin-char-scan', {}, 120000); }catch(e){ b.disabled = false; m.style.color = 'var(--bad)'; m.textContent = e.message; return; }
+toast(r.added ? '找到 ' + r.added + ' 個新角色，幫我確認' : '這批沒有找到新角色');
+await showChars();
+}
+function editChar(c, isPending){
+var isNew = !c || isPending;
+openModal('<h3>' + (c ? '✏️ ' + esc(c.name) : '＋ 加角色') + '</h3>'
++ '<label class="f">角色名字（台灣叫法）</label><input class="t" id="ceName" maxlength="30" value="' + esc(c ? c.name : '') + '" placeholder="例如：小八">'
++ '<label class="f">其他寫法（用「／」分開，至少 2 個字）</label><textarea class="t" id="ceAl" style="min-height:60px;" placeholder="例如：八割／ハチワレ">' + esc(c ? c.aliases.join('／') : '') + '</textarea>'
++ '<p class="hint" style="margin:4px 0 0;">商品名稱或規格裡出現這些字，就算這個角色。太短的字（例如只有「八」）會算錯，所以至少 2 個字。</p>'
++ '<div class="row" style="margin-top:12px;"><button type="button" class="btn" id="ceSave" style="flex:1;">儲存</button><button type="button" class="btn btn--ghost" id="ceX">取消</button></div>'
++ (c && !isPending ? '<button type="button" class="btn btn--danger btn--full" id="ceDel" style="margin-top:10px;">🗑 從名單刪掉</button>' : ''));
+$('ceX').onclick = closeModal;
+$('ceSave').onclick = function(){
+var name = $('ceName').value.trim();
+if(name.length < 2){ alert('名字至少 2 個字'); return; }
+saveChar({ name: name, oldName: c ? c.name : '', aliases: $('ceAl').value }, this);
+};
+if($('ceDel')) $('ceDel').onclick = async function(){
+if(!confirm('把「' + c.name + '」從名單刪掉？（喊單紀錄不會動，只是不再統計）')) return;
+try{ await api('admin-char-delete', { name: c.name }, 30000); }catch(e){ alert(e.message); return; }
+closeModal(); await showChars();
+};
+}
+async function showCharBuyers(name){
+var c = ((CHARS && CHARS.chars) || []).filter(function(x){ return x.name === name; })[0];
+openModal('<h3>👥 誰喜歡「' + esc(name) + '」</h3><p class="hint" id="cbMsg">讀取中…</p>'
++ '<label class="f">對照圖鑑：誰還沒看過</label><select class="t" id="cbBook"><option value="">（不對照）</option>' + (BOOKS || []).map(function(b){ return '<option value="' + esc(b.id) + '">' + esc(b.title) + '</option>'; }).join('') + '</select>'
++ '<div id="cbList" style="margin-top:8px;"></div><div class="row" style="margin-top:12px;gap:8px;"><button type="button" class="btn btn--ghost" id="cbCopy" style="flex:1;">📋 複製名單</button>' + (c ? '<button type="button" class="btn btn--ghost" id="cbEdit">✏️ 改寫法</button>' : '') + '<button type="button" class="btn" id="cbX">關閉</button></div>');
+$('cbX').onclick = closeModal;
+if($('cbEdit')) $('cbEdit').onclick = function(){ editChar(c); };
+var us = [], seen = null;
+try{ var r = await api('admin-char-buyers', { name: name }, 60000); us = r.users || []; }catch(e){ $('cbMsg').style.color = 'var(--bad)'; $('cbMsg').textContent = e.message; return; }
+function paint(){
+var not = seen ? us.filter(function(u){ return !seen[u.uid]; }).length : 0;
+$('cbMsg').innerHTML = '共 <b>' + us.length + '</b> 位客人買過' + (seen ? '・這本還沒看過 <b style="color:#E0335F;">' + not + '</b> 位（排在前面）' : '');
+var list = us.slice();
+if(seen) list.sort(function(a, b){ return (seen[a.uid] ? 1 : 0) - (seen[b.uid] ? 1 : 0); });
+$('cbList').innerHTML = list.map(function(u, i){
+return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 2px;border-bottom:1px solid #ECE8EE;"><div style="min-width:0;"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(u.name) + '</b><small style="color:var(--muted);">買過 ' + u.qty + ' 件（' + u.orders + ' 筆）・最近 ' + dStr(u.last) + '</small></div>'
++ (seen ? '<span style="flex:0 0 auto;align-self:center;font-size:13px;font-weight:700;color:' + (seen[u.uid] ? 'var(--ok)' : '#E0335F') + ';">' + (seen[u.uid] ? '👀 看過' : '還沒看') + '</span>' : '') + '</div>';
+}).join('');
+}
+paint();
+$('cbBook').onchange = async function(){
+var bid = this.value; seen = null;
+if(bid){ try{ var v = await api('admin-catalog-views', { bookId: bid }, 30000); seen = {}; (v.users || []).forEach(function(x){ if(x.uid) seen[x.uid] = 1; }); }catch(e){ alert(e.message); this.value = ''; } }
+paint();
+};
+$('cbCopy').onclick = function(){
+var t = us.filter(function(u){ return !seen || !seen[u.uid]; }).map(function(u){ return u.name; }).join('\n');
+copyText(t);
+};
 }
 // ---------- 🔥 熱度總排行：所有圖鑑一起看（全部從 Cloudflare 讀，不用 Supabase） ----------
 async function showRank(){
