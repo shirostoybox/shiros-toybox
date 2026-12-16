@@ -308,12 +308,33 @@ openModal('<h3>📸 做社群圖片（' + entries.length + ' 款）</h3><p class
 + '<label class="f">標題（九宮格上面的字）</label><input class="t" id="socTitle" maxlength="20" value="' + esc(title) + '">'
 + '<label class="f">要用在哪裡（決定最下面那行字）</label><div class="row" style="gap:8px;"><button type="button" class="btn btn--sm" id="socUseG" style="flex:1;">💬 社群／群組</button><button type="button" class="btn btn--ghost btn--sm" id="socUseT" style="flex:1;">🧵 脆（Threads）</button></div>'
 + '<input class="t" id="socFoot" maxlength="34" style="margin-top:8px;" value="' + esc(SOC_FOOTS.group) + '"><p class="hint" style="margin:4px 0 0;">最下面那行字可以自己改，改過會記住，下次不用重打。</p>'
++ (entries.length > 1 ? '<label class="f">排列順序（數字＝圖上的編號）</label><p class="hint" style="margin:0 0 6px;">照你想要的順序一個一個點，點到的變粉紅色排前面；沒點的照原本順序排在後面。點錯再點一次就取消。</p>'
++ '<div id="socOrd" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;max-height:320px;overflow-y:auto;"></div>'
++ '<button type="button" class="btn btn--ghost btn--full btn--sm" id="socOrdReset" style="margin-top:6px;">↺ 恢復原本順序</button>' : '')
 + '<button type="button" class="btn btn--pink btn--full" id="socGridBtn" style="margin-top:12px;">🧩 九宮格（' + Math.ceil(entries.length / 9) + ' 張圖，每張 9 款）</button>'
 + (tooMany ? '<p class="hint" style="margin-top:8px;">超過 36 款不能「每款一張」（太多張了），請用九宮格，或少選一點。</p>' : '<button type="button" class="btn btn--ghost btn--full" id="socOneBtn" style="margin-top:8px;">🖼 每款一張（' + entries.length + ' 張，大圖）</button>'
 + '<button type="button" class="btn btn--ghost btn--full" id="socRawBtn" style="margin-top:8px;">📷 只要照片（' + entries.length + ' 張，不加任何字）</button>')
 + '<p class="msg" id="socMsg"></p><div id="socOut"></div>'
 + '<button type="button" class="btn btn--ghost btn--full" id="socClose" style="margin-top:10px;">關閉</button>');
 $('socClose').onclick = closeModal;
+// 自己排順序：picked＝依點的順序；沒點的照原本順序接在後面；編號從原本第一個編號開始接著算
+var noStart = entries[0].no || 1, picked = [];
+function ordered(){
+var rest = []; entries.forEach(function(e, i){ if(picked.indexOf(i) === -1) rest.push(e); });
+return picked.map(function(i){ return entries[i]; }).concat(rest).map(function(e, k){ return { it: e.it, bk: e.bk, no: noStart + k }; });
+}
+function paintOrd(){
+if(!$('socOrd')) return;
+var pos = {}; ordered().forEach(function(e, k){ pos[e.it.id + '|' + e.bk.id] = noStart + k; });
+$('socOrd').innerHTML = entries.map(function(e, i){
+var on = picked.indexOf(i) !== -1;
+return '<button type="button" data-ord="' + i + '" style="position:relative;padding:0;border:3px solid ' + (on ? '#E0335F' : '#ECE8EE') + ';border-radius:12px;background:#fff;aspect-ratio:1;overflow:hidden;">'
++ '<img src="' + esc(CDN + 'catalog/img/' + e.bk.id + '/' + e.it.id + '-s.jpg?v=' + e.it.v) + '" alt="" style="width:100%;height:100%;object-fit:contain;' + (on ? '' : 'opacity:.55;') + '">'
++ '<span style="position:absolute;left:3px;top:3px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:' + (on ? '#E0335F' : '#9CA3AF') + ';color:#fff;font-size:12px;font-weight:800;line-height:22px;">' + pos[e.it.id + '|' + e.bk.id] + '</span></button>';
+}).join('');
+$('socOrd').querySelectorAll('[data-ord]').forEach(function(b){ b.onclick = function(){ var i = +b.getAttribute('data-ord'), k = picked.indexOf(i); if(k === -1) picked.push(i); else picked.splice(k, 1); staleOut(); paintOrd(); }; });
+}
+if($('socOrdReset')) $('socOrdReset').onclick = function(){ picked = []; staleOut(); paintOrd(); };
 var socUse = 'group';
 function setUse(u){ if(u !== socUse) staleOut(); SOC_FOOTS[socUse] = $('socFoot').value.trim() || SOC_FOOTS[socUse]; socUse = u; $('socFoot').value = SOC_FOOTS[u]; $('socUseG').className = 'btn btn--sm' + (u === 'group' ? '' : ' btn--ghost'); $('socUseT').className = 'btn btn--sm' + (u === 'threads' ? '' : ' btn--ghost'); $('socUseG').style.flex = $('socUseT').style.flex = '1'; }
 // 改了標題／底下文字：舊的圖作廢，避免存到改之前的版本
@@ -322,16 +343,17 @@ $('socTitle').addEventListener('input', staleOut); $('socFoot').addEventListener
 $('socUseG').onclick = function(){ setUse('group'); };
 $('socUseT').onclick = function(){ setUse('threads'); };
 async function run(mode){
+var L = ordered();
 SOC_FOOT = $('socFoot').value.trim();
 SOC_FOOTS[socUse] = SOC_FOOT || SOC_FOOTS[socUse];
 try{ localStorage.setItem('socFoots', JSON.stringify(SOC_FOOTS)); }catch(e){}
 var msg = $('socMsg'); msg.style.color = 'var(--text)';
 $('socGridBtn').disabled = true; if($('socOneBtn')) $('socOneBtn').disabled = true; if($('socRawBtn')) $('socRawBtn').disabled = true;
 try{
-var cvs = [], t = ($('socTitle').value || '').trim() || entries[0].bk.title;
-if(mode === 'grid'){ for(var i = 0; i < entries.length; i += 9){ msg.textContent = '做圖中… ' + (i / 9 + 1) + ' / ' + Math.ceil(entries.length / 9); cvs.push(await socGrid(entries.slice(i, i + 9), (entries[i].no || i + 1), t)); } }
-else if(mode === 'raw'){ var miss = 0; for(var r = 0; r < entries.length; r++){ msg.textContent = '讀照片中… ' + (r + 1) + ' / ' + entries.length; var pc = await socPlain(entries[r]); if(pc) cvs.push(pc); else miss++; } if(!cvs.length) throw new Error('照片都讀不到'); }
-else { for(var j = 0; j < entries.length; j++){ msg.textContent = '做圖中… ' + (j + 1) + ' / ' + entries.length; cvs.push(await socSingle(entries[j], entries[j].no || j + 1)); } }
+var cvs = [], t = ($('socTitle').value || '').trim() || L[0].bk.title;
+if(mode === 'grid'){ for(var i = 0; i < L.length; i += 9){ msg.textContent = '做圖中… ' + (i / 9 + 1) + ' / ' + Math.ceil(L.length / 9); cvs.push(await socGrid(L.slice(i, i + 9), (L[i].no || i + 1), t)); } }
+else if(mode === 'raw'){ var miss = 0; for(var r = 0; r < L.length; r++){ msg.textContent = '讀照片中… ' + (r + 1) + ' / ' + L.length; var pc = await socPlain(L[r]); if(pc) cvs.push(pc); else miss++; } if(!cvs.length) throw new Error('照片都讀不到'); }
+else { for(var j = 0; j < L.length; j++){ msg.textContent = '做圖中… ' + (j + 1) + ' / ' + L.length; cvs.push(await socSingle(L[j], L[j].no || j + 1)); } }
 var files = [];
 for(var k = 0; k < cvs.length; k++){
 var blob = await new Promise(function(res){ cvs[k].toBlob(res, 'image/jpeg', 0.88); });
@@ -349,6 +371,7 @@ $('socGridBtn').disabled = false; if($('socOneBtn')) $('socOneBtn').disabled = f
 $('socGridBtn').onclick = function(){ run('grid'); };
 if($('socOneBtn')) $('socOneBtn').onclick = function(){ run('one'); };
 if($('socRawBtn')) $('socRawBtn').onclick = function(){ run('raw'); };
+paintOrd();
 }
 function isNewItem(it){ return !!(it && it.t && Date.now() - it.t < 7 * 24 * 3600 * 1000); }
 // 👀 誰看過這本：名字、最近一次、看了幾次、按了幾款 ❤️（老闆和小幫手不算）
