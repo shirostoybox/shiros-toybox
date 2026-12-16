@@ -286,7 +286,10 @@ openModal('<h3>📸 做社群圖片（' + entries.length + ' 款）</h3><p class
 + '<button type="button" class="btn btn--ghost btn--full" id="socClose" style="margin-top:10px;">關閉</button>');
 $('socClose').onclick = closeModal;
 var socUse = 'group';
-function setUse(u){ SOC_FOOTS[socUse] = $('socFoot').value.trim() || SOC_FOOTS[socUse]; socUse = u; $('socFoot').value = SOC_FOOTS[u]; $('socUseG').className = 'btn btn--sm' + (u === 'group' ? '' : ' btn--ghost'); $('socUseT').className = 'btn btn--sm' + (u === 'threads' ? '' : ' btn--ghost'); $('socUseG').style.flex = $('socUseT').style.flex = '1'; }
+function setUse(u){ if(u !== socUse) staleOut(); SOC_FOOTS[socUse] = $('socFoot').value.trim() || SOC_FOOTS[socUse]; socUse = u; $('socFoot').value = SOC_FOOTS[u]; $('socUseG').className = 'btn btn--sm' + (u === 'group' ? '' : ' btn--ghost'); $('socUseT').className = 'btn btn--sm' + (u === 'threads' ? '' : ' btn--ghost'); $('socUseG').style.flex = $('socUseT').style.flex = '1'; }
+// 改了標題／底下文字：舊的圖作廢，避免存到改之前的版本
+function staleOut(){ if(!$('socOut').innerHTML) return; $('socOut').innerHTML = ''; var m = $('socMsg'); m.style.color = '#B45309'; m.textContent = '✏️ 字改過了，請再按一次「九宮格」或「每款一張」重新做圖'; }
+$('socTitle').addEventListener('input', staleOut); $('socFoot').addEventListener('input', staleOut);
 $('socUseG').onclick = function(){ setUse('group'); };
 $('socUseT').onclick = function(){ setUse('threads'); };
 async function run(mode){
