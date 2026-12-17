@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261215-0310';
+var APP_VERSION = '20261217-1900';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2224,6 +2224,14 @@ rememberFromGroup();
 // 💗 選物圖鑑：直接轉到獨立的圖鑑頁（不讀商品清單，不用 Supabase 流量）
 try{
 var cgq = new URLSearchParams(window.location.search), cgv = cgq.get('view');
+// 客人看圖鑑要先是會員（加官方帳號＋綁定）：確認過一次就記住，之後直接進圖鑑、不多打 Supabase；
+// 還不是（或這支手機沒確認過）就走一般的加入會員流程，完成後在 startApp 一開頭轉到圖鑑
+var catOk = false; try{ catOk = localStorage.getItem('catMemberOk') === '1'; }catch(e3){}
+if(cgv === 'catalog' && !catOk){
+// 在 LINE 裡點的（圖鑑連結都是發在社群）→ 跳過「步驟 1 加入社群」
+try{ if(liff.isInClient()) localStorage.setItem('communityStepDone', '1'); }catch(e4){}
+cgv = '';
+}
 if(cgv === 'catalog' || cgv === 'catalogadmin'){
 try{ localStorage.removeItem('pendingDeepLink'); }catch(e2){}
 var cgp = new URLSearchParams();
@@ -2348,6 +2356,22 @@ document.getElementById('nicknameGate').classList.remove('is-open');
 startApp();
 }
 async function startApp(){
+// 從圖鑑連結進來、剛加入完會員（或確認是會員）→ 記住，直接去圖鑑（不讀商品清單）
+try{
+localStorage.setItem('catMemberOk', '1');
+var pdl = localStorage.getItem('pendingDeepLink'), pd = pdl ? JSON.parse(pdl) : null;
+if(pd && pd.q && Date.now() - pd.t < 30 * 60 * 1000){
+var pq = new URLSearchParams(pd.q.charAt(0) === '?' ? pd.q.slice(1) : pd.q);
+var st0 = pq.get('liff.state'); if(st0 && !pq.get('view')) pq = new URLSearchParams(st0.replace(/^[^?]*\?/, ''));
+if(pq.get('view') === 'catalog'){
+localStorage.removeItem('pendingDeepLink');
+var cp2 = new URLSearchParams(); ['b','c'].forEach(function(k){ if(pq.get(k)) cp2.set(k, pq.get(k)); });
+showLoading('前往圖鑑中...');
+window.location.replace('/catalog.html' + (cp2.toString() ? '?' + cp2.toString() : ''));
+return;
+}
+}
+}catch(e){}
 var displayLabel = currentUser.nickname || currentUser.displayName;
 document.getElementById('heroGreeting').textContent = displayLabel + '，您好';
 document.getElementById('topbarName').textContent = displayLabel;
