@@ -504,6 +504,7 @@ loadTrips();
 try{
 var res = await Promise.all([loadBook(), loadHearts()]);
 BOOK = res[0];
+if(BOOK && Array.isArray(BOOK.items)) BOOK.items = BOOK.items.filter(function(x){ return x && !x.h; });   // 🙈 老闆隱藏的不給客人看
 }catch(e){
 $('loadingText').textContent = e.message === '找不到這本圖鑑' ? '找不到這本圖鑑，可能已經結束囉' : '圖鑑讀取失敗，請關掉重新打開（' + e.message + '）';
 $('loading').querySelector('.spin').style.display = 'none';
