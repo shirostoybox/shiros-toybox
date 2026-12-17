@@ -792,6 +792,10 @@ openModal('<h3>✏️ 編輯</h3>'
 + '<p class="hint" style="margin:6px 0;">在官網長按照片 →「拷貝影像位址」，貼到下面，一行一個，可以一次貼很多。</p>'
 + '<textarea class="t" id="edAddG" style="min-height:70px;" placeholder="https://…jpg"></textarea>'
 + '<button type="button" class="btn btn--ghost btn--full btn--sm" id="edAddGBtn" style="margin-top:6px;">加進照片清單</button></details>'
++ '<div style="margin-top:10px;padding:10px 12px;border-radius:14px;background:' + (it.pid ? '#EAF3DE' : '#F7F5F8') + ';"><b style="font-size:14px;">🔗 對應的官網商品（客人可以點「點我喊單」）</b>'
++ '<p class="hint" style="margin:4px 0 6px;">' + (it.pid ? '✅ 已連到官網商品 <b>' + esc(it.pid) + '</b>' + (it.pz ? '（限時專區，專區關了客人頁會自動顯示「已截止」）' : '') : '從圖鑑按 🚀 上架的會自動連好。以前上架的：到官網那件商品按分享 →「複製連結」，貼到這裡。') + '</p>'
++ '<input class="t" id="edPid" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://shiros-toybox.vercel.app/p/…">'
++ '<div class="row" style="gap:6px;margin-top:6px;"><button type="button" class="btn btn--sm" id="edPidBtn" style="flex:1;">' + (it.pid ? '換一件' : '連起來') + '</button>' + (it.pid ? '<button type="button" class="btn btn--ghost btn--sm" id="edPidOff">取消連結</button>' : '') + '</div></div>'
 + '<div style="margin-top:12px;padding:12px;border-radius:16px;background:#F7F5F8;">'
 + '<div class="row"><div style="flex:1;"><label class="f" style="margin-top:0;">日幣</label><input class="t" id="edJpy" inputmode="numeric" value="' + esc(it.jpy || '') + '"></div>'
 + '<div style="flex:1;"><label class="f" style="margin-top:0;">匯率</label><input class="t" id="edRate" inputmode="decimal" value="' + esc(itemRate(it)) + '"></div></div>'
@@ -871,6 +875,23 @@ paintPk(XSEL);
 };
 function paintPk(sel){ document.querySelectorAll('#pkGrid [data-pk]').forEach(function(b){ var k = sel.indexOf(it.g[Number(b.getAttribute('data-pk'))]); b.style.borderColor = k === -1 ? '#EEE' : '#3B82F6'; b.querySelector('.pkn').textContent = k === -1 ? '' : String(k + 1); b.querySelector('.pkn').style.display = k === -1 ? 'none' : ''; }); if($('pkN')) $('pkN').textContent = sel.length; }
 if($('pkGrid') && !needPick(it)) paintPk(XSEL);
+// 🔗 連到官網商品：貼商品分享連結（/p/編號、…pid=編號）或直接貼編號
+async function linkPid(pid, btn){
+btn.disabled = true;
+try{ var r = await api('admin-catalog-link', { bookId: BOOK.id, links: [{ id: it.id, pid: pid }] }, 30000); }
+catch(e){ btn.disabled = false; alert(e.message); return; }
+if(pid){ it.pid = pid; it.pz = (r.zones && r.zones[pid]) || ''; if(!it.listed) it.listed = Date.now(); }
+else { delete it.pid; delete it.pz; }
+if(r.ver) BOOK.ver = r.ver;
+toast(pid ? '✅ 連好了，客人可以直接點去喊單' : '已取消連結');
+editItem(it.id);
+}
+if($('edPidBtn')) $('edPidBtn').onclick = function(){
+var v = String($('edPid').value || '').trim(), m = v.match(/\/(?:p|item)\/([A-Za-z0-9_\-]+)/) || v.match(/[?&]pid=([A-Za-z0-9_\-]+)/) || v.match(/^([A-Za-z0-9_\-]{3,60})$/);
+if(!m){ alert('看不懂這個連結。請到官網那件商品按分享 →「複製連結」再貼上'); return; }
+linkPid(m[1], this);
+};
+if($('edPidOff')) $('edPidOff').onclick = function(){ if(confirm('取消連結？客人頁會變回只有「✅ 已上架」，不能直接點去喊單')) linkPid('', this); };
 // ➕ 補照片：網址加進官網照片清單（不存 Cloudflare；客人點開往右滑就看得到，上架時才抓）
 if($('edAddGBtn')) $('edAddGBtn').onclick = async function(){
 var us = String($('edAddG').value || '').match(/https:\/\/[^\s"'<>]+/g) || [];
@@ -1026,7 +1047,7 @@ document.querySelectorAll('[data-launchto]').forEach(function(b){
 b.onclick = async function(){
 var mode = this.getAttribute('data-launchto');
 this.disabled = true; this.textContent = '準備中…';
-var text = JSON.stringify(entries.map(function(e){ return withBook(e.bk, e.hs, function(){ return toImportItem(e.it); }); }), null, 2);
+var text = JSON.stringify(entries.map(function(e){ return withBook(e.bk, e.hs, function(){ var o = toImportItem(e.it); o.catRef = { b: e.bk.id, i: e.it.id }; return o; }); }), null, 2);
 try{ localStorage.setItem('catalogToImport', JSON.stringify({ mode: mode, text: text, n: items.length, t: Date.now() })); }
 catch(e){ alert('手機空間不足，改用「📋 複製」貼到後台'); closeModal(); return; }
 var now = Date.now(); items.forEach(function(it){ it.listed = now; });
