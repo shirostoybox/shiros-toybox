@@ -60,6 +60,14 @@ button{ font-family:inherit; }
 .ph{ position:relative; aspect-ratio:1/1; background:#F1EEF0; }
 .ph img{ width:100%; height:100%; object-fit:contain; display:block; background:#fff; }
 .ph .noimg{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--muted); }
+.card.can-order{ border:2px solid #16A34A; }
+.ph .listtag.is-open{ background:#15803D; }
+.ph .listtag.is-closed{ background:#9CA3AF; box-shadow:none; }
+.order{ display:flex; align-items:center; justify-content:center; gap:4px; width:100%; border:0; background:#15803D; color:#fff; border-radius:999px; padding:11px 8px; font-size:14px; font-weight:900; box-shadow:0 3px 10px rgba(21,128,61,.3); }
+.order.is-closed{ background:#E5E7EB; color:#6B7280; box-shadow:none; }
+.acts.sm .heart, .acts.sm .ask{ padding:6px 6px; font-size:12px; }
+.tool.is-order{ border-color:#16A34A; color:#15803D; }
+.tool.is-order.is-on{ background:#15803D; border-color:#15803D; color:#fff; }
 .ph .listtag{ position:absolute; left:8px; bottom:8px; background:#16A34A; color:#fff; font-size:11.5px; font-weight:900; padding:4px 9px; border-radius:999px; box-shadow:0 2px 8px rgba(22,163,74,.35); }
 .ph .newtag{ position:absolute; right:8px; top:8px; background:#FF4F7B; color:#fff; font-size:11.5px; font-weight:900; padding:4px 9px; border-radius:999px; box-shadow:0 2px 8px rgba(255,79,123,.35); }
 .bk{ position:relative; }
@@ -132,6 +140,7 @@ button{ font-family:inherit; }
 <div class="chips" id="chips" style="display:none;"></div>
 <div class="chips" id="roleChips" style="display:none;"></div>
 <div class="tools">
+<button type="button" class="tool is-order" id="openBtn" style="display:none;">🛒 可以喊單</button>
 <button type="button" class="tool" id="sortBtn">🆕 最新上架</button>
 <button type="button" class="tool" id="mineBtn">❤️ 我按過的</button>
 <button type="button" class="tool" id="booksBtn" style="display:none;">📚 其他圖鑑</button>
@@ -182,7 +191,7 @@ var c0 = String(Q.get('c') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
 location.replace('/?view=catalog' + (BOOK_ID ? '&b=' + BOOK_ID : '') + (c0 ? '&c=' + c0 : ''));
 })();
 var BOOK = null, HEARTS = {}, MINE = {}, CHAR = String(Q.get('c') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
-var BOOKS_ALL = [], ROLE = '', SORT = 'default', ONLY_MINE = false, ID_TOKEN = '', LOGIN_STATE = 'pending', LIST = [], SHOWN = 0, PAGE = 40, BUSY = {};
+var BOOKS_ALL = [], ROLE = '', SORT = 'smart', ONLY_MINE = false, ONLY_OPEN = false, OPEN_Z = null, ID_TOKEN = '', LOGIN_STATE = 'pending', LIST = [], SHOWN = 0, PAGE = 40, BUSY = {};
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function $(id){ return document.getElementById(id); }
 function toast(t){ var el = $('toast'); el.textContent = t; el.classList.add('is-on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove('is-on'); }, 1800); }
@@ -251,34 +260,66 @@ localStorage.setItem('catSeen', JSON.stringify(SEEN));
 }catch(e){}
 }, 5000);
 }
-function buildList(){
-var list = (BOOK.items || []).filter(function(it){ return (!CHAR || it.c === CHAR) && hasRole(it, ROLE) && (!ONLY_MINE || MINE[it.id]); });
-var order = {}; (BOOK.items || []).forEach(function(it, i){ order[it.id] = i; });
-if(SORT === 'hot'){
-list = list.slice().sort(function(a, b){ return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || order[a.id] - order[b.id]; });
-}else{
-// 預設順序＝加進圖鑑的時間，新的在前（同一批照匯入順序；舊商品沒有時間的排在最後、照原本順序）
-list = list.slice().sort(function(a, b){ return (Number(b.t) || 0) - (Number(a.t) || 0) || order[a.id] - order[b.id]; });
+// 🛒 已上架＋連到官網商品＝可以直接點去喊單；那件商品在限時專區、專區關了＝已截止（看 trips.json，不用 Supabase）
+function canOrder(it){ return !!(it && it.pid && (!it.pz || !OPEN_Z || OPEN_Z[it.pz])); }
+function orderClosed(it){ return !!(it && it.pid && it.pz && OPEN_Z && !OPEN_Z[it.pz]); }
+function goOrder(id){
+var it = (BOOK.items || []).filter(function(x){ return x.id === id; })[0];
+if(!it || !canOrder(it)) return;
+location.href = '/?view=product&pid=' + encodeURIComponent(it.pid);   // 跟平常喊單一樣；喊完按「返回」回到圖鑑
 }
+function buildList(){
+var nOpen = (BOOK.items || []).filter(canOrder).length;
+if(!nOpen) ONLY_OPEN = false;
+var list = (BOOK.items || []).filter(function(it){ return (!CHAR || it.c === CHAR) && hasRole(it, ROLE) && (!ONLY_MINE || MINE[it.id]) && (!ONLY_OPEN || canOrder(it)); });
+var order = {}; (BOOK.items || []).forEach(function(it, i){ order[it.id] = i; });
+function tOf(x){ return Number(x.t) || 0; }
+function hOf(x){ return HEARTS[x.id] || 0; }
+if(SORT === 'new'){
+// 🆕 最新上架：加進圖鑑的時間，新的在前
+list = list.slice().sort(function(a, b){ return tOf(b) - tOf(a) || order[a.id] - order[b.id]; });
+}else{
+// 預設：① 可以喊單（愛心多的在前）② 你還沒看過的新上架（新的在前）③ 其他（愛心多的在前，一樣多新的在前）
+function rk(x){ return canOrder(x) ? 0 : isNew(x) ? 1 : 2; }
+list = list.slice().sort(function(a, b){
+var ra = rk(a), rb = rk(b); if(ra !== rb) return ra - rb;
+if(ra === 1) return tOf(b) - tOf(a) || order[a.id] - order[b.id];
+return hOf(b) - hOf(a) || tOf(b) - tOf(a) || order[a.id] - order[b.id];
+});
+}
+$('openBtn').style.display = nOpen ? '' : 'none';
+$('openBtn').textContent = '🛒 可以喊單（' + nOpen + '）';
+$('openBtn').classList.toggle('is-on', ONLY_OPEN);
 LIST = list; SHOWN = 0;
 $('grid').innerHTML = '';
 var nMine = Object.keys(MINE).length;
 $('mineBtn').textContent = '❤️ 我按過的' + (nMine ? '（' + nMine + '）' : '');
 $('mineBtn').classList.toggle('is-on', ONLY_MINE);
-$('sortBtn').textContent = SORT === 'hot' ? '🔥 愛心最多' : '🆕 最新上架';
-$('sortBtn').classList.toggle('is-on', SORT === 'hot');
+$('sortBtn').textContent = '🆕 最新上架';
+$('sortBtn').classList.toggle('is-on', SORT === 'new');
 if(!list.length){
 $('empty').style.display = '';
-$('empty').innerHTML = ONLY_MINE ? '你還沒有按過愛心喔 ♡<br>看到喜歡的按「❤️ 收藏」' : '這裡還沒有商品';
+$('empty').innerHTML = ONLY_MINE ? '你還沒有按過愛心喔 ♡<br>看到喜歡的按「❤️ 收藏」' : ONLY_OPEN ? '目前沒有開放喊單的商品' : '這裡還沒有商品';
 }else{ $('empty').style.display = 'none'; }
 showMore();
 }
+function listTag(it){
+if(canOrder(it)) return '<span class="listtag is-open">🛒 開放喊單中</span>';
+if(orderClosed(it)) return '<span class="listtag is-closed">喊單已截止</span>';
+return it.listed ? '<span class="listtag">✅ 已上架</span>' : '';
+}
+function orderBtn(it){
+if(canOrder(it)) return '<button type="button" class="order" data-order="' + esc(it.id) + '">🛒 點我喊單 ›</button>';
+if(orderClosed(it)) return '<button type="button" class="order is-closed" disabled>這次喊單已截止</button>';
+return '';
+}
 function cardHTML(it){
-var on = !!MINE[it.id], n = HEARTS[it.id] || 0, th = thumbUrl(it), cn = '';
-return '<div class="card" data-id="' + esc(it.id) + '">'
-+ '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (isNew(it) ? '<span class="newtag">🆕 新上架</span>' : '') + (it.listed ? '<span class="listtag">✅ 已上架</span>' : '') + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
+var on = !!MINE[it.id], n = HEARTS[it.id] || 0, th = thumbUrl(it), cn = '', ob = orderBtn(it);
+return '<div class="card' + (canOrder(it) ? ' can-order' : '') + '" data-id="' + esc(it.id) + '">'
++ '<div class="ph" data-open="' + esc(it.id) + '">' + (th ? '<img src="' + esc(th) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' : '<span class="noimg">照片準備中</span>') + (isNew(it) ? '<span class="newtag">🆕 新上架</span>' : '') + listTag(it) + (cn ? '<span class="ctag">' + esc(cn) + '</span>' : '') + '</div>'
 + '<div class="info" data-open="' + esc(it.id) + '"><b>' + esc(it.name) + '</b>' + (it.k === 'g' && it.o && it.o.length ? '<span class="jp" style="color:#7C3AED;font-weight:700;">🎰 扭蛋・共 ' + it.o.length + ' 款</span>' : '') + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '') + priceHTML(it) + '</div>'
-+ '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 收藏<span class="n">' + (n ? n : '') + '</span></button>'
++ (ob ? '<div style="padding:8px 10px 0;">' + ob + '</div>' : '')
++ '<div class="acts' + (ob ? ' sm' : '') + '"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 收藏<span class="n">' + (n ? n : '') + '</span></button>'
 + '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>'
 + '</div>';
 }
@@ -313,10 +354,11 @@ $('viewerStrip').innerHTML = pics.length > 1 ? pics.map(function(p, i){ return '
 $('viewerStrip').onclick = function(e){ var b = e.target.closest('[data-pic]'); if(!b) return; car.scrollTo({ left: Number(b.getAttribute('data-pic')) * car.clientWidth, behavior: 'smooth' }); };
 setTimeout(paintCnt, 0);
 var on = !!MINE[id], n = HEARTS[id] || 0, cn = charName(it.c);
-$('viewerPanel').innerHTML = (it.listed ? '<span style="display:inline-block;background:#16A34A;color:#fff;font-size:12px;font-weight:900;padding:3px 10px;border-radius:999px;margin-bottom:6px;">✅ 已上架，可以到網站喊單</span><br>' : '') + '<b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '')
+$('viewerPanel').innerHTML = (canOrder(it) ? '' : orderClosed(it) ? '<span style="display:inline-block;background:#9CA3AF;color:#fff;font-size:12px;font-weight:900;padding:3px 10px;border-radius:999px;margin-bottom:6px;">這次喊單已截止</span><br>' : it.listed ? '<span style="display:inline-block;background:#16A34A;color:#fff;font-size:12px;font-weight:900;padding:3px 10px;border-radius:999px;margin-bottom:6px;">✅ 已上架，可以到網站喊單</span><br>' : '') + '<b>' + esc(it.name) + '</b>' + (it.jp ? '<span class="jp">' + esc(it.jp) + '</span>' : '')
 + priceHTML(it)
 + (it.k === 'g' && it.o && it.o.length ? '<p class="note">🎰 共 ' + it.o.length + ' 款：' + esc(it.o.join('、')) + '</p>' : '')
 + (it.note ? '<p class="note">' + esc(it.note) + '</p>' : '')
++ (canOrder(it) ? '<div style="padding-top:12px;">' + orderBtn(it) + '</div>' : '')
 + '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 收藏<span class="n">' + (n ? n : '') + '</span></button>'
 + '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>';
 $('viewer').classList.add('is-open');
@@ -419,7 +461,12 @@ return book;
 async function loadTrips(){
 try{
 var d = await getJson('catalog/trips.json?t=' + Date.now());
-var trips = ((d && d.trips) || []).filter(function(z){ return z && (z.date || z.note); });
+// 開著的專區（舊版 trips.json 沒有編號：當作都開著，不誤判截止）
+var all = (d && d.trips) || [];
+if(all.length && all.every(function(z){ return z && z.id; })){ OPEN_Z = {}; all.forEach(function(z){ OPEN_Z[z.id] = 1; }); }
+else if(d && !all.length){ OPEN_Z = {}; }
+if(BOOK && $('grid').children.length) buildList();
+var trips = all.filter(function(z){ return z && (z.date || z.note); });
 if(!trips.length){ $('tripBox').innerHTML = ''; return; }
 $('tripBox').innerHTML = '<div class="trip">'
 + trips.map(function(z){ return '<div class="tp"><span class="live"><i></i>連線中</span>' + (z.date ? '<span class="pill">✈︎ ' + esc(z.date) + '</span>' : '') + (z.note ? '<span class="pill">' + esc(z.note) + '</span>' : '') + '</div>'; }).join('')
@@ -484,13 +531,15 @@ buildList();
 }
 document.addEventListener('click', function(e){
 var t = e.target.closest ? e.target : null; if(!t) return;
+var od = t.closest('[data-order]'); if(od){ goOrder(od.getAttribute('data-order')); return; }
 var h = t.closest('[data-heart]'); if(h){ toggleHeart(h.getAttribute('data-heart')); return; }
 var a = t.closest('[data-ask]'); if(a){ askAbout(a.getAttribute('data-ask')); return; }
 var o = t.closest('[data-open]'); if(o){ openViewer(o.getAttribute('data-open')); return; }
 var rr = t.closest('[data-r]'); if(rr && rr.classList.contains('chip')){ ROLE = rr.getAttribute('data-r'); renderChips(); buildList(); var bar0 = document.querySelector('.bar'); if(window.scrollY > bar0.offsetTop) window.scrollTo({ top: bar0.offsetTop }); return; }
 var c = t.closest('[data-c]'); if(c && c.classList.contains('chip')){ CHAR = c.getAttribute('data-c'); renderChips(); buildList(); var bar = document.querySelector('.bar'); if(window.scrollY > bar.offsetTop) window.scrollTo({ top: bar.offsetTop }); return; }
 });
-$('sortBtn').addEventListener('click', function(){ SORT = SORT === 'hot' ? 'default' : 'hot'; buildList(); });
+$('sortBtn').addEventListener('click', function(){ SORT = SORT === 'new' ? 'smart' : 'new'; buildList(); });
+$('openBtn').addEventListener('click', function(){ ONLY_OPEN = !ONLY_OPEN; buildList(); });
 $('mineBtn').addEventListener('click', function(){ ONLY_MINE = !ONLY_MINE; buildList(); });
 $('viewerClose').addEventListener('click', closeViewer);
 $('booksBtn').addEventListener('click', openBooks);
