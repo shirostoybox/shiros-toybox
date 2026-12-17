@@ -1232,8 +1232,9 @@ openModal('<h3>🔗 分享「' + esc(BOOK.title) + '」</h3>'
 + '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-size:14px;line-height:1.5;"><input type="checkbox" id="shTest" style="margin-top:4px;"> 🧪 這次只是測試，不要算分享過（下次的「更新新品」照樣從 ' + (since || '上次') + ' 開始算）</label>'
 + '<button type="button" class="btn btn--ghost btn--full" id="shNo" style="margin-top:12px;">取消</button>');
 $('shNo').onclick = closeModal;
-$('shAll').onclick = function(){ var t = $('shTest').checked; closeModal(); doShare('', btn, { upd: false, test: t }); };
-if($('shUpd')) $('shUpd').onclick = function(){ var t = $('shTest').checked; closeModal(); doShare('', btn, { upd: true, test: t }); };
+function go(upd){ var t = $('shTest').checked; closeModal(); doShare('', btn, { upd: upd, test: t }); }
+$('shAll').onclick = function(){ go(false); };
+if($('shUpd')) $('shUpd').onclick = function(){ go(true); };
 }
 async function doShare(k, btn, opt){
 var old = btn ? btn.textContent : '';
@@ -1247,7 +1248,7 @@ var url = location.origin + '/g/' + BOOK.id + (k ? '/' + k : '') + (qs.length ? 
 var cnt = BOOK.items.filter(function(it){ return inKey(it, k); }).length;
 // 貼到社群只要網址就好：LINE 的預覽卡片本身就會顯示標題和說明，訊息再寫一次會重複
 var headLines = (updN ? '🆕 ' + BOOK.title + '｜更新新品 ' + updN + ' 款' : '❤️ ' + (k ? keyName(k) + '｜' : '') + BOOK.title + '｜' + cnt + ' 款') + '\n看到喜歡的按 ❤️ 收藏，會優先找尋商品＋開放喊單';
-var text = url;
+var text = '❤️ ' + (k ? keyName(k) : BOOK.title) + '\n' + url;   // 第一行只放名稱（例如 ❤️ 糊塗塌客），第二行連結
 // 社群（OpenChat）收不到圖片卡片，所以預設用「文字＋連結」（哪裡都能貼）；一般群組／好友才可以選圖片卡片
 var heroImg = v ? CDN + 'catalog/cover/' + BOOK.id + (k ? '-' + k : '') + '.jpg?v=' + v : '';
 if(!heroImg){ var f0 = BOOK.items.filter(function(it){ return it.v && inKey(it, k); })[0]; if(f0) heroImg = fullUrl(f0); }
@@ -1257,7 +1258,7 @@ var canPick = false; try{ canPick = liff.isInClient() && liff.isApiAvailable('sh
 openModal('<h3>🔗 分享</h3>'
 + '<p class="hint"><b>社群（OpenChat）</b>：按下面的按鈕複製，到社群貼上就好（LINE 會自動顯示圖片＋標題）。</p>'
 + '<button type="button" class="btn btn--pink btn--full" id="shCopy">📋 一鍵複製連結</button>'
-+ '<textarea class="t" id="shText" readonly style="min-height:44px;margin-top:8px;font-size:12px;color:var(--muted);">' + esc(text) + '</textarea>'
++ '<textarea class="t" id="shText" readonly style="min-height:60px;margin-top:8px;font-size:12px;color:var(--muted);">' + esc(text) + '</textarea>'
 + (canPick ? '<p class="hint" style="margin-top:12px;"><b>一般 LINE 群組、好友</b>：可以改傳「整張都是圖片」的卡片（社群收不到圖片卡片，只會收到文字，不要選社群）。</p><button type="button" class="btn btn--ghost btn--full" id="shCard">🖼 用 LINE 傳圖片卡片（一般群組／好友）</button><p class="msg" id="shCardMsg"></p>' : '')
 + '<button type="button" class="btn btn--full" style="margin-top:10px;" id="shClose">關閉</button>');
 $('shClose').onclick = closeModal;
