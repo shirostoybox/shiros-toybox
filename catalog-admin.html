@@ -453,6 +453,7 @@ renderBook();
 }
 // ---------- 一本圖鑑 ----------
 function renderBook(){
+EDIT_FROM_RANK = false;
 $('topTitle').textContent = BOOK.title;
 var counts = {}; BOOK.items.forEach(function(it){ counts[it.c] = (counts[it.c] || 0) + 1; });
 var totalHearts = 0; Object.keys(HEARTS).forEach(function(k){ totalHearts += HEARTS[k]; });
@@ -958,7 +959,7 @@ return true;
 $('edSave').onclick = async function(){
 if(!readForm()) return;
 this.disabled = true; this.textContent = '儲存中…';
-try{ await saveBook(); closeModal(); renderBook(); toast('已儲存'); }catch(e){ alert('儲存失敗：' + e.message); this.disabled = false; this.textContent = '儲存'; }
+try{ await saveBook(); closeModal(); if(EDIT_FROM_RANK){ EDIT_FROM_RANK = false; showRank(); } else renderBook(); toast('已儲存'); }catch(e){ alert('儲存失敗：' + e.message); this.disabled = false; this.textContent = '儲存'; }
 };
 if($('edLaunch')) $('edLaunch').onclick = async function(){
 if(!readForm()) return;
@@ -1037,17 +1038,8 @@ launchEntries(items.map(function(it){ return { bk: BOOK, hs: HEARTS, it: it }; }
 function launchEntries(entries){
 if(!entries.length) return;
 var items = entries.map(function(e){ return e.it; });
-// 每款的價格可以在這裡直接改（改了會記進圖鑑，下次上架也用這個價格）
-var px = entries.map(function(e){ return withBook(e.bk, e.hs, function(){ var g = isGacha(e.it), gt = g ? GACHA_PRICES[Number(e.it.jpy)] : null; return { p: itemPrice(e.it) || '', pick: gt ? gt[1] : '', g: g }; }); });
-openModal('<h3>🚀 上架 ' + items.length + ' 款</h3><p class="hint">價格可以直接在這裡改。按下面的按鈕會打開後台的「📥 批次匯入商品」，清單已經貼好，再選好專區、按「預覽」確認就可以匯入。</p>'
-+ '<div style="max-height:46vh;overflow-y:auto;margin:0 -4px;padding:0 4px;">'
-+ entries.map(function(e, i){ var it = e.it, q = px[i];
-return '<div style="padding:9px 0;border-top:1px solid #ECE8EE;"><div style="font-size:13px;font-weight:700;line-height:1.4;">' + esc(it.name) + '</div>'
-+ '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;flex-wrap:wrap;">' + (it.jpy ? '<span style="color:var(--muted);">¥' + fmt(it.jpy) + ' →</span>' : '')
-+ (q.g ? '<span>不指定 NT$</span><input class="t" type="number" inputmode="numeric" data-lcp="' + i + '" value="' + q.p + '" style="width:84px;padding:6px 8px;"><span>指定 NT$</span><input class="t" type="number" inputmode="numeric" data-lcpk="' + i + '" value="' + q.pick + '" style="width:84px;padding:6px 8px;">'
-: '<span>NT$</span><input class="t" type="number" inputmode="numeric" data-lcp="' + i + '" value="' + q.p + '" style="width:96px;padding:6px 8px;">')
-+ '</div></div>'; }).join('')
-+ '</div>'
+openModal('<h3>🚀 上架 ' + items.length + ' 款</h3><p class="hint">要上架到哪裡？按下去會打開後台的「📥 批次匯入商品」，清單已經貼好，再選好專區、按「預覽」確認價格就可以匯入。</p>'
++ items.slice(0, 6).map(function(it){ return '<p style="margin:0 0 4px;font-size:13px;">・' + esc(it.name) + (it.jpy ? '　¥' + fmt(it.jpy) + ' → NT$' + fmt(itemPrice(it)) : '') + '</p>'; }).join('') + (items.length > 6 ? '<p class="hint">…還有 ' + (items.length - 6) + ' 款</p>' : '')
 + '<button type="button" class="btn btn--pink btn--full" data-launchto="live" style="margin-top:12px;">⚡ 限時連線專區</button>'
 + '<button type="button" class="btn btn--full" data-launchto="regular" style="margin-top:8px;">🛍️ 現貨／預購（商品頁）</button>'
 + '<button type="button" class="btn btn--ghost btn--full" id="lcCancel" style="margin-top:8px;">取消</button>');
@@ -1056,15 +1048,7 @@ document.querySelectorAll('[data-launchto]').forEach(function(b){
 b.onclick = async function(){
 var mode = this.getAttribute('data-launchto');
 this.disabled = true; this.textContent = '準備中…';
-// 讀這裡改過的價格：一般商品記進圖鑑；扭蛋的「指定」價只用在這次上架
-var pick = {};
-entries.forEach(function(e, i){
-var el = document.querySelector('[data-lcp="' + i + '"]'), v = el ? Math.round(Number(el.value) || 0) : 0;
-if(v > 0 && v !== Number(px[i].p)) e.it.price = v;
-var ek = document.querySelector('[data-lcpk="' + i + '"]'), vk = ek ? Math.round(Number(ek.value) || 0) : 0;
-if(vk > 0) pick[i] = vk;
-});
-var text = JSON.stringify(entries.map(function(e, i){ return withBook(e.bk, e.hs, function(){ var o = toImportItem(e.it); if(pick[i] && isGacha(e.it)) o.pickPrice = pick[i]; o.catRef = { b: e.bk.id, i: e.it.id }; return o; }); }), null, 2);
+var text = JSON.stringify(entries.map(function(e){ return withBook(e.bk, e.hs, function(){ var o = toImportItem(e.it); o.catRef = { b: e.bk.id, i: e.it.id }; return o; }); }), null, 2);
 try{ localStorage.setItem('catalogToImport', JSON.stringify({ mode: mode, text: text, n: items.length, t: Date.now() })); }
 catch(e){ alert('手機空間不足，改用「📋 複製」貼到後台'); closeModal(); return; }
 var now = Date.now(); items.forEach(function(it){ it.listed = now; });
@@ -1482,6 +1466,7 @@ return '<div class="it"><input type="checkbox" data-rsel="' + esc(key) + '"' + (
 updateRankBar();
 }
 function updateRankBar(){ var n = Object.keys(RSEL).length; $('rkBar').classList.toggle('is-on', n > 0); $('rkText').textContent = '已勾 ' + n + ' 款'; }
+var EDIT_FROM_RANK = false;   // 從熱度總排行打開編輯：存好後回到排行，不跳進那本圖鑑
 function rankByKey(key){ return RANK.filter(function(x){ return x.bk.id + '/' + x.it.id === key; })[0]; }
 // ---------- 點擊 ----------
 document.addEventListener('click', function(e){
@@ -1491,7 +1476,11 @@ var b = t.closest('[data-book]'); if(b){ openBook(b.getAttribute('data-book')); 
 var rko = t.closest('[data-rko]'); if(rko){ RONLY = rko.getAttribute('data-rko'); renderRank(); return; }
 var rkb = t.closest('[data-rkb]'); if(rkb){ RBOOK = rkb.getAttribute('data-rkb'); document.querySelectorAll('[data-rkb]').forEach(function(c){ c.classList.toggle('is-on', c.getAttribute('data-rkb') === RBOOK); }); renderRank(); return; }
 var rku = t.closest('[data-rusers]'); if(rku){ var x = rankByKey(rku.getAttribute('data-rusers')); if(x) showUsers(x.it.id, x.bk, x.hs); return; }
-var rkl = t.closest('[data-rlaunch]'); if(rkl){ var y = rankByKey(rkl.getAttribute('data-rlaunch')); if(y) launchEntries([y]); return; }
+var rkl = t.closest('[data-rlaunch]'); if(rkl){ var y = rankByKey(rkl.getAttribute('data-rlaunch')); if(!y) return;
+// 老闆：直接打開這款的編輯（價格、匯率、選項…跟圖鑑裡一樣），改好按「🚀 上架這一款」；小幫手照原本直接上架
+if(IS_OWNER){ BOOK = y.bk; HEARTS = y.hs || {}; EDIT_FROM_RANK = true; editItem(y.it.id); }
+else launchEntries([y]);
+return; }
 var s = t.closest('[data-share]'); if(s){ shareBook(s.getAttribute('data-share'), s); return; }
 if(!IS_OWNER && t.closest('[data-rename],[data-delchar],[data-rrename],[data-rdel]')) return;
 var rn = t.closest('[data-rename]'); if(rn){ renameChar(rn.getAttribute('data-rename')); return; }
