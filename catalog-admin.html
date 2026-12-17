@@ -1037,8 +1037,17 @@ launchEntries(items.map(function(it){ return { bk: BOOK, hs: HEARTS, it: it }; }
 function launchEntries(entries){
 if(!entries.length) return;
 var items = entries.map(function(e){ return e.it; });
-openModal('<h3>🚀 上架 ' + items.length + ' 款</h3><p class="hint">要上架到哪裡？按下去會打開後台的「📥 批次匯入商品」，清單已經貼好，再選好專區、按「預覽」確認價格就可以匯入。</p>'
-+ items.slice(0, 6).map(function(it){ return '<p style="margin:0 0 4px;font-size:13px;">・' + esc(it.name) + (it.jpy ? '　¥' + fmt(it.jpy) + ' → NT$' + fmt(itemPrice(it)) : '') + '</p>'; }).join('') + (items.length > 6 ? '<p class="hint">…還有 ' + (items.length - 6) + ' 款</p>' : '')
+// 每款的價格可以在這裡直接改（改了會記進圖鑑，下次上架也用這個價格）
+var px = entries.map(function(e){ return withBook(e.bk, e.hs, function(){ var g = isGacha(e.it), gt = g ? GACHA_PRICES[Number(e.it.jpy)] : null; return { p: itemPrice(e.it) || '', pick: gt ? gt[1] : '', g: g }; }); });
+openModal('<h3>🚀 上架 ' + items.length + ' 款</h3><p class="hint">價格可以直接在這裡改。按下面的按鈕會打開後台的「📥 批次匯入商品」，清單已經貼好，再選好專區、按「預覽」確認就可以匯入。</p>'
++ '<div style="max-height:46vh;overflow-y:auto;margin:0 -4px;padding:0 4px;">'
++ entries.map(function(e, i){ var it = e.it, q = px[i];
+return '<div style="padding:9px 0;border-top:1px solid #ECE8EE;"><div style="font-size:13px;font-weight:700;line-height:1.4;">' + esc(it.name) + '</div>'
++ '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;flex-wrap:wrap;">' + (it.jpy ? '<span style="color:var(--muted);">¥' + fmt(it.jpy) + ' →</span>' : '')
++ (q.g ? '<span>不指定 NT$</span><input class="t" type="number" inputmode="numeric" data-lcp="' + i + '" value="' + q.p + '" style="width:84px;padding:6px 8px;"><span>指定 NT$</span><input class="t" type="number" inputmode="numeric" data-lcpk="' + i + '" value="' + q.pick + '" style="width:84px;padding:6px 8px;">'
+: '<span>NT$</span><input class="t" type="number" inputmode="numeric" data-lcp="' + i + '" value="' + q.p + '" style="width:96px;padding:6px 8px;">')
++ '</div></div>'; }).join('')
++ '</div>'
 + '<button type="button" class="btn btn--pink btn--full" data-launchto="live" style="margin-top:12px;">⚡ 限時連線專區</button>'
 + '<button type="button" class="btn btn--full" data-launchto="regular" style="margin-top:8px;">🛍️ 現貨／預購（商品頁）</button>'
 + '<button type="button" class="btn btn--ghost btn--full" id="lcCancel" style="margin-top:8px;">取消</button>');
@@ -1047,7 +1056,15 @@ document.querySelectorAll('[data-launchto]').forEach(function(b){
 b.onclick = async function(){
 var mode = this.getAttribute('data-launchto');
 this.disabled = true; this.textContent = '準備中…';
-var text = JSON.stringify(entries.map(function(e){ return withBook(e.bk, e.hs, function(){ var o = toImportItem(e.it); o.catRef = { b: e.bk.id, i: e.it.id }; return o; }); }), null, 2);
+// 讀這裡改過的價格：一般商品記進圖鑑；扭蛋的「指定」價只用在這次上架
+var pick = {};
+entries.forEach(function(e, i){
+var el = document.querySelector('[data-lcp="' + i + '"]'), v = el ? Math.round(Number(el.value) || 0) : 0;
+if(v > 0 && v !== Number(px[i].p)) e.it.price = v;
+var ek = document.querySelector('[data-lcpk="' + i + '"]'), vk = ek ? Math.round(Number(ek.value) || 0) : 0;
+if(vk > 0) pick[i] = vk;
+});
+var text = JSON.stringify(entries.map(function(e, i){ return withBook(e.bk, e.hs, function(){ var o = toImportItem(e.it); if(pick[i] && isGacha(e.it)) o.pickPrice = pick[i]; o.catRef = { b: e.bk.id, i: e.it.id }; return o; }); }), null, 2);
 try{ localStorage.setItem('catalogToImport', JSON.stringify({ mode: mode, text: text, n: items.length, t: Date.now() })); }
 catch(e){ alert('手機空間不足，改用「📋 複製」貼到後台'); closeModal(); return; }
 var now = Date.now(); items.forEach(function(it){ it.listed = now; });
