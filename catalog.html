@@ -168,6 +168,19 @@ var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
 var MEMBER_API_URL = SUPABASE_URL + '/functions/v1/member-api';
 var Q = new URLSearchParams(location.search);
 var BOOK_ID = String(Q.get('b') || '').replace(/[^a-z0-9]/g, '').slice(0, 24);
+// 要先是會員才能看：這支手機還沒確認過（例如別人直接傳這頁的網址）→ 回網站首頁走加入會員，完成後會自動回到這本。
+// 保險：30 秒內已經送回去過一次就不再送（例如網站還是舊版），直接照常打開，避免一直來回跳
+var GATE_GO = false;
+(function(){
+var ok = false; try{ ok = localStorage.getItem('catMemberOk') === '1'; }catch(e){}
+if(ok) return;
+var last = 0; try{ last = Number(sessionStorage.getItem('catGateAt')) || 0; }catch(e){}
+if(Date.now() - last < 30000) return;
+try{ sessionStorage.setItem('catGateAt', String(Date.now())); }catch(e){}
+GATE_GO = true;
+var c0 = String(Q.get('c') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
+location.replace('/?view=catalog' + (BOOK_ID ? '&b=' + BOOK_ID : '') + (c0 ? '&c=' + c0 : ''));
+})();
 var BOOK = null, HEARTS = {}, MINE = {}, CHAR = String(Q.get('c') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
 var BOOKS_ALL = [], ROLE = '', SORT = 'default', ONLY_MINE = false, ID_TOKEN = '', LOGIN_STATE = 'pending', LIST = [], SHOWN = 0, PAGE = 40, BUSY = {};
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
@@ -487,7 +500,7 @@ $('viewer').addEventListener('click', function(e){ if(e.target === $('viewer') |
 if('IntersectionObserver' in window){
 new IntersectionObserver(function(es){ if(es[0].isIntersecting) showMore(); }, { rootMargin:'900px' }).observe($('more'));
 }else{ window.addEventListener('scroll', function(){ if(window.innerHeight + window.scrollY > document.body.offsetHeight - 900) showMore(); }); }
-start();
+if(!GATE_GO) start();
 </script>
 </body>
 </html>
