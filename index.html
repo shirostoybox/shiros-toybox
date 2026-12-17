@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261217-1900';
+var APP_VERSION = '20261217-2100';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -8885,6 +8885,8 @@ return LIVE_ZONES.length ? LIVE_ZONES[0].id : '';
 // 扭蛋定價表：日幣 → [不指定, 指定角色]
 var GACHA_PRICES = { 200:[80,110], 300:[100,130], 330:[110,140], 400:[130,160], 440:[145,170], 500:[160,180], 550:[175,195], 600:[185,205], 700:[210,230], 800:[240,260], 1000:[290,310], 1200:[345,365], 1500:[420,440] };
 var adminImportOpen = false;
+// 從圖鑑上架的商品帶著「圖鑑編號＋款式編號」，建好後回報給圖鑑，客人那邊就能直接點「點我喊單」
+function importCatRef(it){ var r = it && it.catRef; return (r && /^[a-z0-9]{1,24}$/.test(String(r.b || '')) && /^[a-z0-9]{1,24}$/.test(String(r.i || ''))) ? { b: String(r.b), i: String(r.i) } : null; }
 var adminImportItems = null;
 // ❤️ 選物圖鑑按「🚀 上架」帶過來的清單（30 分鐘內有效），自動貼進批次匯入
 var PENDING_CATALOG_IMPORT = null;
@@ -8940,7 +8942,7 @@ function toOptArr(v){ return (Array.isArray(v) ? v : parseOptionList(v || '')).m
 // 匯入清單的 adminNote（文字或一行一個的陣列）：上架後存成「後台備註」，客人看不到
 function importAdminNote(it){ var v = it.adminNote; if(Array.isArray(v)) v = v.map(String).join('\n'); return String(v || '').trim().slice(0, 5000); }
 function normalizeGeneralItem(it){
-var out = { general: true, coverCollage: Array.isArray(it.coverCollage) ? it.coverCollage.map(String).filter(Boolean).slice(0, 4) : [], name: String(it.name || '').trim(), sub: String(it.sub || '').trim(), jpy: Number(it.jpy) || 0, tax: String(it.tax || '').trim(), cover: String(it.cover || (Array.isArray(it.coverCollage) && it.coverCollage[0]) || '').trim(), photos: it.photos || {}, extra: Array.isArray(it.extraPhotos) ? it.extraPhotos : [], warn: [], notes: Array.isArray(it.notes) ? it.notes.map(String) : (it.note ? [String(it.note)] : []) };
+var out = { catRef: importCatRef(it), general: true, coverCollage: Array.isArray(it.coverCollage) ? it.coverCollage.map(String).filter(Boolean).slice(0, 4) : [], name: String(it.name || '').trim(), sub: String(it.sub || '').trim(), jpy: Number(it.jpy) || 0, tax: String(it.tax || '').trim(), cover: String(it.cover || (Array.isArray(it.coverCollage) && it.coverCollage[0]) || '').trim(), photos: it.photos || {}, extra: Array.isArray(it.extraPhotos) ? it.extraPhotos : [], warn: [], notes: Array.isArray(it.notes) ? it.notes.map(String) : (it.note ? [String(it.note)] : []) };
 out.adminNote = importAdminNote(it);
 out.category = String(it.category || '').trim() || '日本選物';
 out.buyStore = String(it.buyStore || '').trim().slice(0, 20);
@@ -9027,7 +9029,7 @@ return out;
 function normalizeImportItem(it){
 if(isPhotoOnlyImport(it)) return normalizePhotoOnlyItem(it);
 if(isGeneralImport(it)) return normalizeGeneralItem(it);
-var out = { name: String(it.name || '').trim(), sub: gachaSubText(it.sub), jpy: Number(it.jpy) || 0, cover: String(it.cover || '').trim(), photos: it.photos || {}, extra: Array.isArray(it.extraPhotos) ? it.extraPhotos : [], warn: [], notes: Array.isArray(it.notes) ? it.notes.map(String) : (it.note ? [String(it.note)] : []) };
+var out = { catRef: importCatRef(it), name: String(it.name || '').trim(), sub: gachaSubText(it.sub), jpy: Number(it.jpy) || 0, cover: String(it.cover || '').trim(), photos: it.photos || {}, extra: Array.isArray(it.extraPhotos) ? it.extraPhotos : [], warn: [], notes: Array.isArray(it.notes) ? it.notes.map(String) : (it.note ? [String(it.note)] : []) };
 out.adminNote = importAdminNote(it);
 var opts = (Array.isArray(it.options) ? it.options : parseOptionList(it.options || '')).map(function(x){ return String(x).trim(); }).filter(function(x){ return x && x !== '不指定'; });
 var tbl = gachaPrice(out.jpy);
@@ -9210,7 +9212,7 @@ if(!window.confirm((selItems.every(function(x){ return x.photoOnly; }) ? '確定
 btn.disabled = true;
 var zoneEl = document.getElementById('impZone'), stockEl = document.getElementById('impStock');
 var hidden = !!(document.getElementById('impHidden') || {}).checked;
-var okCount = 0, failCount = 0, photoFail = 0;
+var okCount = 0, failCount = 0, photoFail = 0, catLinks = {};
 var selBoxes = document.querySelectorAll('.imp-sel, [data-impsel]'); for(var sb=0; sb<selBoxes.length; sb++) selBoxes[sb].disabled = true;
 for(var i=0;i<adminImportItems.length;i++){
 var x = adminImportItems[i];
@@ -9307,6 +9309,7 @@ if(bl.indexOf(x.buyStore) === -1) await saveBuyStoreList(bl.concat([x.buyStore])
 await callMemberApi('admin-set-buy-store', { productId: res.productId, store: x.buyStore });
 }catch(eBs){}
 }
+if(x.catRef && res && res.productId){ (catLinks[x.catRef.b] = catLinks[x.catRef.b] || []).push({ id: x.catRef.i, pid: res.productId }); }
 var doneTxt = (x.general && !x.base) ? '✓ 已建立（隱藏中，請補台幣價格）' : (hidden ? '✓ 已建立（隱藏中）' : '✓ 已上架');
 var badNames = bad.map(function(sl){ if(sl === 1) return '封面'; var on = ''; Object.keys(optPhotosAll || {}).forEach(function(o){ if(optPhotosAll[o] === sl) on = o; }); return on || ('第 '+sl+' 張'); });
 if(st){ st.textContent = bad.length ? doneTxt+'・'+bad.length+' 張照片抓不到（'+badNames.join('、')+'）'+(importPhotoErrors.length ? '｜原因：'+importPhotoErrors[importPhotoErrors.length-1] : '')+'，請手動補' : doneTxt; st.style.color = bad.length ? 'var(--ignis-deep)' : '#166534'; }
@@ -9316,6 +9319,8 @@ failCount++;
 if(st){ st.textContent = '✕ 失敗：'+e.message; st.style.color = 'var(--ignis-deep)'; }
 }
 }
+// 回報給圖鑑：哪一款對應哪件商品（失敗也不影響上架本身）
+for(var cb in catLinks){ try{ await callMemberApi('admin-catalog-link', { bookId: cb, links: catLinks[cb] }); }catch(eCl){} }
 btn.textContent = '完成：上架 '+okCount+' 件'+(failCount ? '・失敗 '+failCount+' 件' : '')+(photoFail ? '・'+photoFail+' 張照片要手動補' : '');
 showToast('批次上架完成 ♡');
 adminImportItems = null;
