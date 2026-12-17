@@ -474,7 +474,7 @@ $('view').innerHTML =
 + '<button type="button" class="btn btn--ghost btn--sm" id="selAllBtn">☑️ 全選這頁</button>'
 + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="recountBtn">🔄 重新計算愛心</button>' : '') + '</div>'
 + '<div id="itemList"></div>'
-+ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="socSelBtn">📸 社群圖</button><button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
++ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button><button type="button" class="btn btn--ghost btn--sm" id="hideSelBtn">🙈 隱藏／顯示</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="socSelBtn">📸 社群圖</button><button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
 + (!IS_OWNER ? '' : '<div class="card"><h2>⚙️ 圖鑑設定</h2>'
 + '<label class="f">圖鑑名稱</label><input class="t" id="setTitle" value="' + esc(BOOK.title) + '">'
 + '<label class="f">說明（客人會看到，可以不填）</label><textarea class="t" id="setSub" placeholder="例如：2027 年 1 月 福岡連線可以帶回來">' + esc(BOOK.sub) + '</textarea>'
@@ -487,10 +487,12 @@ bindBook();
 }
 function renderItems(){
 var counts = {}; BOOK.items.forEach(function(it){ counts[it.c] = (counts[it.c] || 0) + 1; });
-var nPick = BOOK.items.filter(needPick).length;
+var nPick = BOOK.items.filter(needPick).length, nHid = BOOK.items.filter(function(x){ return x.h; }).length;
 if(FILTER === '__pick' && !nPick) FILTER = '';
+if(FILTER === '__hid' && !nHid) FILTER = '';
 $('fChips').innerHTML = (nPick ? '<button type="button" class="chip' + (FILTER === '__pick' ? ' is-on' : '') + '" data-f="__pick" style="border-color:#F59E0B;">📷 待選照片 ' + nPick + '</button>' + (IS_OWNER ? '<button type="button" class="chip" id="aiPickAll" style="border-color:#8B5CF6;color:#6D28D9;">🤖 AI 一次選好</button>' : '') : '')
 + '<button type="button" class="chip' + (!FILTER ? ' is-on' : '') + '" data-f="">全部 ' + BOOK.items.length + '</button>'
++ (nHid ? '<button type="button" class="chip' + (FILTER === '__hid' ? ' is-on' : '') + '" data-f="__hid">🙈 隱藏中 ' + nHid + '</button>' : '')
 + BOOK.chars.filter(function(c){ return counts[c.k]; }).map(function(c){ return '<button type="button" class="chip' + (FILTER === c.k ? ' is-on' : '') + '" data-f="' + esc(c.k) + '">' + esc(c.name) + ' ' + counts[c.k] + '</button>'; }).join('');
 var rcount = {}; BOOK.items.forEach(function(it){ (it.r || []).forEach(function(k){ rcount[k] = (rcount[k] || 0) + 1; }); });
 var noRole = BOOK.items.filter(function(it){ return !(it.r && it.r.length); }).length;
@@ -511,9 +513,11 @@ if(SORT === 'hot'){ var ord = {}; BOOK.items.forEach(function(it, i){ ord[it.id]
 var hit = SEARCH ? '<p class="hint" style="margin:0 0 4px;">找到 ' + list.length + ' 款（搜尋時會找整本，不分分頁）</p>' : '';
 $('itemList').innerHTML = hit + (list.length ? list.map(function(it){
 var th = thumbUrl(it), n = HEARTS[it.id] || 0;
-return '<div class="it"><input type="checkbox" data-sel="' + esc(it.id) + '"' + (SEL[it.id] ? ' checked' : '') + '>'
+return '<div class="it"' + (it.h ? ' style="opacity:.55;"' : '') + '><input type="checkbox" data-sel="' + esc(it.id) + '"' + (SEL[it.id] ? ' checked' : '') + '>'
 + (th ? '<img src="' + esc(th) + '" alt="" loading="lazy">' : '<span class="ph">沒有照片</span>')
 + '<div class="tx"><b>' + (it.t && Date.now() - it.t < NEW_MS ? '<span style="color:#E0335F;">🆕 </span>' : '') + esc(it.name) + '</b><small>' + esc(charName(it.c) || '（沒有角色）') + (it.jpy ? '・¥' + fmt(it.jpy) : '') + (itemPrice(it) ? '・NT$' + fmt(itemPrice(it)) + (isGacha(it) ? '（扭蛋定價表）' : '（×' + itemMult(it) + '）') : '') + '</small>' + (itemRoleNames(it).length ? '<small>👤 ' + esc(itemRoleNames(it).join('、')) + '</small>' : '')
++ (it.h ? '<small style="color:#6B7280;font-weight:800;">🙈 隱藏中（客人看不到）</small>' : '')
++ (BOOK.cv === it.id ? '<small style="color:#B45309;font-weight:800;">📕 圖鑑封面</small>' : '')
 + (it.anote ? '<small style="color:#3730A3;">🔒 ' + esc(it.anote.split('\n')[0]).slice(0, 40) + '</small>' : '') + (it.listed ? '<small style="color:var(--ok);font-weight:700;">🚀 已送去上架 ' + mdStr(it.listed) + '</small>' : '') + (needPick(it) && IS_OWNER ? '<small style="color:#B45309;font-weight:700;">📷 待選照片（按 ✏️ 點一下官網照片）</small>' : '') + (it.x && it.x.length ? '<small style="color:#1D4ED8;">🖼 上架會帶 ' + it.x.length + ' 張照片</small>' : '') + (!isGacha(it) && it.o && it.o.length ? '<small style="color:#6D28D9;">🎨 ' + esc(it.ol || '款式') + ' ' + it.o.length + ' 種（照片 ' + Object.keys(it.op || {}).length + ' 張）</small>' : '') + (it.bs || it.lx ? '<small style="color:var(--muted);">' + (it.bs ? '📍 ' + esc(it.bs) : '') + (it.lx ? ' 🏷️ 特選' : '') + '</small>' : '')
 + (isGacha(it) ? '<small style="color:#7C3AED;font-weight:700;">🎰 扭蛋・' + (it.o || []).length + ' 款（照片 ' + Object.keys(it.op || {}).length + ' 張）</small>' : '') + '</div>'
 + '<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;"><div style="display:flex;gap:6px;"><button type="button" class="hn" data-users="' + esc(it.id) + '">❤️ ' + n + '</button>'
@@ -580,7 +584,7 @@ msg.innerHTML = '🤖 選好 ' + done + ' 款' + (skip.length ? '<br><span style
 $('aiAllClose').style.display = ''; $('aiAllClose').onclick = closeModal;
 }
 function needPick(it){ return !!(it && it.g && it.g.length && !it.gp); }
-function inFilter(it){ return !FILTER || (FILTER === '__pick' ? needPick(it) : it.c === FILTER); }
+function inFilter(it){ return !FILTER || (FILTER === '__pick' ? needPick(it) : FILTER === '__hid' ? !!it.h : it.c === FILTER); }
 function mdStr(t){ var d = new Date(Number(t)); return (d.getMonth() + 1) + '/' + d.getDate(); }
 function updateSelbar(){
 var n = Object.keys(SEL).length;
@@ -594,6 +598,7 @@ if($('autoRoleBtn')) $('autoRoleBtn').addEventListener('click', autoRoles);
 if($('addRoleBtn')) $('addRoleBtn').addEventListener('click', function(){ openModal('<h3>＋ 新增角色</h3><input class="t" id="nrName" placeholder="例如：史努比"><button type="button" class="btn btn--full" id="nrOk" style="margin-top:10px;">新增</button><button type="button" class="btn btn--ghost btn--full" id="nrNo" style="margin-top:8px;">取消</button>'); $('nrName').focus(); $('nrNo').onclick = closeModal; $('nrOk').onclick = async function(){ var v = $('nrName').value.trim(); if(!v) return; roleKeyFor(v); try{ await saveBook(); closeModal(); renderBook(); }catch(e){ alert('儲存失敗：' + e.message); } }; });
 $('roleSelBtn').addEventListener('click', roleSelected);
 $('moveSelBtn').addEventListener('click', moveSelected);
+$('hideSelBtn').addEventListener('click', hideSelected);
 bindBookCommon();
 $('selDelBtn').addEventListener('click', deleteSelected);
 $('recountBtn').addEventListener('click', async function(){
@@ -822,6 +827,7 @@ openModal('<h3>✏️ 編輯</h3>'
 + '<div class="row" style="margin-top:10px;"><button type="button" class="btn" id="edSave" style="flex:1;">儲存</button><button type="button" class="btn btn--ghost" id="edCancel">取消</button></div>'
 + (n > 0 ? '<button type="button" class="btn btn--pink btn--full" id="edLaunch" style="margin-top:10px;">🚀 上架這一款（❤️ ' + n + ' 人想要）</button>' : '<p class="hint" style="margin:10px 0 0;text-align:center;">有客人按 ❤️ 之後，這裡會出現「🚀 上架」</p>')
 + (it.listed ? '<p class="hint" style="margin:6px 0 0;text-align:center;color:var(--ok);">🚀 ' + mdStr(it.listed) + ' 送去上架過</p>' : '')
++ (it.v ? '<button type="button" class="btn btn--ghost btn--full" id="edCover" style="margin-top:10px;">' + (BOOK.cv === it.id ? '📕 這款是圖鑑封面（按一下改回自動）' : '📕 設成這本圖鑑的封面') + '</button>' : '')
 + '<button type="button" class="btn btn--danger btn--full" id="edDel" style="margin-top:10px;">🗑 刪除這一款</button>');
 $('edCancel').onclick = closeModal;
 var XSEL = (it.x || []).slice();
@@ -981,6 +987,15 @@ this.disabled = true;
 try{ await saveBook(); }catch(e){ alert('儲存失敗：' + e.message); this.disabled = false; return; }
 launchItems([it.id]);
 };
+// 📕 圖鑑封面：客人「還有這些圖鑑」和後台列表的封面小圖用這款的主照片
+if($('edCover')) $('edCover').onclick = async function(){
+var old = BOOK.cv || '';
+BOOK.cv = old === it.id ? '' : it.id;
+this.disabled = true;
+try{ await saveBook(); }catch(e){ BOOK.cv = old; this.disabled = false; alert('儲存失敗：' + e.message); return; }
+toast(BOOK.cv ? '📕 封面換好了（客人重新打開就看得到）' : '封面改回自動（第一款有照片的）');
+editItem(it.id);
+};
 $('edDel').onclick = async function(){
 if(!confirm('刪除「' + it.name + '」？')) return;
 await removeItems([it.id]); closeModal();
@@ -997,6 +1012,16 @@ for(var i = 0; i < paths.length; i += 300){ try{ await api('admin-catalog-delete
 ids.forEach(function(x){ delete SEL[x]; });
 renderBook(); toast('已刪除 ' + gone.length + ' 款');
 }catch(e){ alert('刪除失敗：' + e.message); BOOK.items = BOOK.items.concat(gone); renderBook(); }
+}
+// 🙈 隱藏：客人圖鑑看不到（還沒有照片、還沒確定要賣的先藏起來）；勾的全部都已隱藏 → 改成顯示
+async function hideSelected(){
+var ids = Object.keys(SEL); if(!ids.length) return;
+var its = BOOK.items.filter(function(it){ return SEL[it.id]; });
+var show = its.every(function(it){ return it.h; });
+its.forEach(function(it){ if(show) delete it.h; else it.h = 1; });
+try{ await saveBook(); }catch(e){ its.forEach(function(it){ if(show) it.h = 1; else delete it.h; }); alert('儲存失敗：' + e.message); return; }
+SEL = {}; renderItems();
+toast(show ? '👁 已顯示 ' + its.length + ' 款，客人看得到了' : '🙈 已隱藏 ' + its.length + ' 款，客人看不到');
 }
 async function deleteSelected(){
 var ids = Object.keys(SEL); if(!ids.length) return;
@@ -1226,7 +1251,7 @@ try{ await saveBook(); renderBook(); }catch(e){ alert('儲存失敗：' + e.mess
 // 上次分享整本之後才加進來的（下次分享就是「更新新品」）
 function sinceShareItems(){
 if(!BOOK.shared) return [];
-return BOOK.items.filter(function(it){ return it.t && it.t > BOOK.shared; }).sort(function(a, b){ return (b.t || 0) - (a.t || 0); });
+return BOOK.items.filter(function(it){ return !it.h && it.t && it.t > BOOK.shared; }).sort(function(a, b){ return (b.t || 0) - (a.t || 0); });
 }
 async function makeCover(k, opt){
 opt = opt || {};
