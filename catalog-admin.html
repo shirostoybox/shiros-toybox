@@ -523,7 +523,7 @@ return '<div class="it"><input type="checkbox" data-sel="' + esc(it.id) + '"' + 
 updateSelbar();
 }
 function pkGridHTML(it, multi){
-return '<div id="pkGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' + it.g.map(function(u, i){ return '<button type="button" data-pk="' + i + '" style="position:relative;padding:0;border:2px solid #EEE;border-radius:10px;background:#fff;overflow:hidden;aspect-ratio:1/1;"><img src="' + esc(thumbOf(u, 300)) + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;">' + (multi ? '<span class="pkn" style="display:none;position:absolute;right:4px;top:4px;min-width:20px;height:20px;border-radius:10px;background:#3B82F6;color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center;"></span>' : '') + '</button>'; }).join('') + '</div>';
+return '<div id="pkGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">' + it.g.map(function(u, i){ return '<button type="button" data-pk="' + i + '" style="position:relative;padding:0;border:2px solid #EEE;border-radius:10px;background:#fff;overflow:hidden;aspect-ratio:1/1;"><img src="' + esc(thumbOf(u, 300)) + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;">' + (multi ? '<span class="pkn" style="display:none;position:absolute;right:4px;top:4px;min-width:20px;height:20px;border-radius:10px;background:#3B82F6;color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center;"></span>' : '') + '<span data-pkdel="' + i + '" role="button" aria-label="刪掉這張" style="position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:13px;background:rgba(17,24,39,.72);color:#fff;font-size:15px;font-weight:800;line-height:26px;text-align:center;">✕</span></button>'; }).join('') + '</div>';
 }
 // 選項：有存好的用存好的；舊的商品從補充說明「款式：A／B」讀出來
 function defOpts(it){
@@ -867,6 +867,20 @@ paintOp();
 $('edOpts').addEventListener('input', paintOp);
 paintOp();
 }
+// ✕ 刪掉不要的官網照片（空白、重複、不相關的）：從清單拿掉，客人頁和上架都不會再用到
+if($('pkGrid')) $('pkGrid').addEventListener('click', async function(e){
+var d = e.target.closest('[data-pkdel]'); if(!d) return;
+e.stopPropagation(); e.preventDefault();
+var u = it.g[Number(d.getAttribute('data-pkdel'))]; if(!u) return;
+if(!confirm('刪掉這張照片？（只是從清單拿掉，官網不會動）')) return;
+it.g = it.g.filter(function(x){ return x !== u; });
+XSEL = XSEL.filter(function(x){ return x !== u; });
+if(it.x) it.x = it.x.filter(function(x){ return x !== u; });
+if(!it.g.length){ delete it.g; delete it.x; }
+try{ await saveBook(); }catch(err){ alert('儲存失敗：' + err.message); return; }
+toast('刪掉了');
+editItem(it.id);
+}, true);
 // 🖼 已經選好主照片：點官網照片＝勾／取消「上架時一起帶」
 if($('pkGrid') && !needPick(it)) $('pkGrid').onclick = function(e){
 var b = e.target.closest('[data-pk]'); if(!b) return;
