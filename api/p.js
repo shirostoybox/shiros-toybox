@@ -5,8 +5,9 @@ const SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
 const LIFF_ID = '2011208900-FRP3QI9Q';
 // 省 Supabase 流量：預覽照片改從 Cloudflare 讀（跟網站一樣）；Cloudflare 沒有那張圖時才用 Supabase
-const SUPA_IMG = SUPABASE_URL + '/storage/v1/object/public/product-images/';
 const CDN_IMG = 'https://shiro-img.odelia16209.workers.dev/';
+// 商品照片已經改成只存 Cloudflare：檢查封面、預覽圖都看 Cloudflare
+const SUPA_IMG = CDN_IMG;
 // 封面圖：先確認 Cloudflare 有這張，有就用 Cloudflare，沒有就照舊用 Supabase
 async function coverUrl(file, tag) {
   try {
@@ -244,7 +245,9 @@ async function votePage(req, res) {
 // ❤️ 選物圖鑑分享頁：/g/圖鑑編號 或 /g/圖鑑編號/角色
 // 預覽資料全部從 Cloudflare 讀（不用 Supabase），點開後轉到 LINE 裡的圖鑑頁
 async function catalogPage(req, res) {
-  const bookId = String(req.query.book || '').replace(/[^a-z0-9]/g, '').slice(0, 24);
+  // 連結可以是 /g/編號 或 /g/英文名-編號（例如 /g/frieren-bmxq6ins0a8t7）：編號永遠是最後一段
+  const bookRaw = String(req.query.book || '').toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 60);
+  const bookId = (bookRaw.split('-').pop() || '').slice(0, 24);
   const ck = String(req.query.ch || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
   let title = '❤️ 選物圖鑑｜四郎玩具箱';
   let image = '';
@@ -278,7 +281,7 @@ async function catalogPage(req, res) {
   const ver = String((req.query && req.query.v) || '').replace(/[^0-9a-z]/gi, '').slice(0, 16);
   const updQ = String((req.query && req.query.u) || '').replace(/[^0-9]/g, '').slice(0, 3);
   const pq = []; if (ver) pq.push('v=' + ver); if (updQ) pq.push('u=' + updQ);
-  const pageUrl = 'https://' + host + '/g/' + bookId + (ck ? '/' + ck : '') + (pq.length ? '?' + pq.join('&') : '');
+  const pageUrl = 'https://' + host + '/g/' + (bookRaw || bookId) + (ck ? '/' + ck : '') + (pq.length ? '?' + pq.join('&') : '');
   const goUrl = 'https://liff.line.me/' + LIFF_ID + '?view=catalog&b=' + bookId + (ck ? '&c=' + ck : '');
   // 貼網址時 LINE 一定會在圖片下面放標題（拿掉標題它會改抓網頁裡的字，更亂），所以保留簡短的標題＋說明；
   // 想要整張都是圖片，從圖鑑管理按分享（用 LINE 的分享選單送圖片卡片）
