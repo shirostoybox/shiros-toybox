@@ -126,7 +126,7 @@ function itemRate(it){ return Number(it && it.rate) > 0 ? Number(it.rate) : FIX_
 function itemMult(it){ return Number(it && it.mult) > 0 ? Number(it.mult) : defMult(); }
 function calcPrice(jpy, rate, mult){ jpy = Number(jpy); rate = Number(rate) || FIX_RATE; mult = Number(mult) || defMult(); return (jpy > 0 && rate > 0 && mult > 0) ? Math.round(jpy * rate * mult) : 0; }
 // 🎰 扭蛋定價表（跟網站後台一樣）：日幣 → [不指定, 指定]
-var GACHA_PRICES = { 200:[80,110], 300:[100,130], 330:[110,140], 400:[130,160], 440:[145,170], 500:[160,180], 550:[175,195], 600:[185,205], 700:[210,230], 800:[240,260], 1000:[290,310], 1200:[345,365], 1500:[420,440] };
+var GACHA_PRICES = { 200:[80,110], 300:[100,130], 330:[110,140], 400:[130,160], 440:[145,170], 500:[160,180], 550:[175,195], 600:[185,205], 700:[210,230], 800:[240,260], 880:[260,280], 1000:[290,310], 1200:[345,365], 1500:[420,440] };
 function isGacha(it){ return !!(it && it.k === 'g'); }
 function itemPrice(it){ if(Number(it.price) > 0) return Number(it.price); if(isGacha(it)){ var gt = GACHA_PRICES[Number(it.jpy)]; return gt ? gt[0] : 0; } return calcPrice(it.jpy, itemRate(it), itemMult(it)); }
 async function api(action, extra, ms){
