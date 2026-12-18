@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261217-2100';
+var APP_VERSION = '20261219-0100';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -1973,7 +1973,7 @@ w.addEventListener('click', function(e){ if(e.target === w || e.target.id === 'p
 // 設定存在 site_settings 的 img_cdn（網址）、img_cdn_on（'1' 開／其他 關）；手機也記一份，下次打開一開始就用對的來源。
 var SUPA_IMG_BASE = SUPABASE_URL + '/storage/v1/object/public/product-images/';
 var IMG_CDN_DEFAULT = 'https://shiro-img.odelia16209.workers.dev';
-var IMG_CDN = (function(){ try{ return localStorage.getItem('img_cdn') || ''; }catch(e){ return ''; } })();
+var IMG_CDN = (function(){ try{ return localStorage.getItem('img_cdn') || IMG_CDN_DEFAULT; }catch(e){ return IMG_CDN_DEFAULT; } })();   // 照片固定從 Cloudflare 讀（新照片只存 Cloudflare）
 function pubImgBase(){ return IMG_CDN ? IMG_CDN + '/' : SUPA_IMG_BASE; }
 function setImgCdn(v){
 v = String(v || '').trim().replace(/\/+$/, '');
@@ -2126,7 +2126,7 @@ async function loadSiteSettings(){
 try{
 var data = await callMemberApi('get-site-settings');
 siteSettings = data.settings || {};
-setImgCdn(siteSettings.img_cdn_on === '1' ? (siteSettings.img_cdn || IMG_CDN_DEFAULT) : '');
+setImgCdn(siteSettings.img_cdn || IMG_CDN_DEFAULT);   // 固定開啟：新照片只在 Cloudflare
 }catch(e){ siteSettings = {}; }
 applySiteSettings();
 }
@@ -8153,13 +8153,11 @@ return '<div id="r2SyncCard" style="margin:0 0 16px;padding:14px;border:1px soli
 + '<div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);">'
 + '<p style="margin:0 0 4px;font-size:14px;font-weight:800;">🖼️ 照片從 Cloudflare 載入</p>'
 + '<p style="margin:0 0 8px;font-size:12.5px;line-height:1.6;color:var(--muted);">打開後，客人和後台看照片都從 Cloudflare 載入，不算 Supabase 流量。Cloudflare 讀不到的那一張會自動改從 Supabase 載入。覺得怪怪的，關掉就立刻回到原本的樣子。</p>'
-+ '<p style="margin:0 0 8px;font-size:14px;font-weight:800;">目前：' + (siteSettings.img_cdn_on === '1' ? '<span style="color:#166534;">✅ 開啟（從 Cloudflare 載入）</span>' : '<span style="color:var(--muted);">關閉（從 Supabase 載入）</span>') + '</p>'
++ '<p style="margin:0 0 8px;font-size:14px;font-weight:800;">目前：<span style="color:#166534;">✅ 固定開啟（商品照片只存 Cloudflare）</span></p>'
 + '<input type="text" id="imgCdnUrl" class="gate-input" value="'+escAttr(siteSettings.img_cdn || IMG_CDN_DEFAULT)+'" autocomplete="off" autocapitalize="off" spellcheck="false" style="font-size:13px;margin-bottom:8px;">'
 + '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
 + '<button type="button" class="btn btn--ghost" id="imgCdnTest" style="padding:9px 14px;font-size:13px;color:var(--text-dark);border-color:var(--line);">🧪 測試</button>'
-+ (siteSettings.img_cdn_on === '1'
-? '<button type="button" class="btn btn--ghost" id="imgCdnOff" style="padding:9px 14px;font-size:13px;color:#B91C1C;border-color:#FCA5A5;">關閉（改回 Supabase）</button>'
-: '<button type="button" class="btn btn--primary" id="imgCdnOn" style="padding:9px 14px;font-size:13px;">開啟</button>')
++ ''
 + '</div>'
 + '<p id="imgCdnMsg" style="margin:10px 0 0;font-size:13px;line-height:1.6;white-space:pre-line;"></p>'
 + '</div>'
@@ -14824,7 +14822,7 @@ await callMemberApi('admin-upload-product-image', { productId: coverId, imageDat
 }
 var str = products.map(function(p){ return p.id + ':' + (p.imageVersion || 0); }).join(',');
 try{
-var r = await fetch(SUPABASE_URL + '/storage/v1/object/public/product-images/' + coverId + '.jpg?check=' + Date.now(), { method:'HEAD' });
+var r = await fetch(IMG_CDN_DEFAULT + '/' + coverId + '.jpg?check=' + Date.now(), { method:'HEAD' });
 if(r.ok) str += '|' + (r.headers.get('last-modified') || r.headers.get('etag') || '');
 }catch(e){}
 // 網址只留必要的：/c/分類/版本號（專區由預覽頁自己判斷）；同一個分類同時在別的專區也有商品時，才加 ?z=專區，免得判斷錯
