@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261219-0100';
+var APP_VERSION = '20261219-0230';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -8881,7 +8881,7 @@ return LIVE_ZONES.length ? LIVE_ZONES[0].id : '';
 }
 // ---------- 📥 批次匯入扭蛋：貼上整理好的清單，按一下全部上架（照片系統自己從網址抓） ----------
 // 扭蛋定價表：日幣 → [不指定, 指定角色]
-var GACHA_PRICES = { 200:[80,110], 300:[100,130], 330:[110,140], 400:[130,160], 440:[145,170], 500:[160,180], 550:[175,195], 600:[185,205], 700:[210,230], 800:[240,260], 1000:[290,310], 1200:[345,365], 1500:[420,440] };
+var GACHA_PRICES = { 200:[80,110], 300:[100,130], 330:[110,140], 400:[130,160], 440:[145,170], 500:[160,180], 550:[175,195], 600:[185,205], 700:[210,230], 800:[240,260], 880:[260,280], 1000:[290,310], 1200:[345,365], 1500:[420,440] };
 var adminImportOpen = false;
 // 從圖鑑上架的商品帶著「圖鑑編號＋款式編號」，建好後回報給圖鑑，客人那邊就能直接點「點我喊單」
 function importCatRef(it){ var r = it && it.catRef; return (r && /^[a-z0-9]{1,24}$/.test(String(r.b || '')) && /^[a-z0-9]{1,24}$/.test(String(r.i || ''))) ? { b: String(r.b), i: String(r.i) } : null; }
