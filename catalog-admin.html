@@ -397,7 +397,7 @@ $('vwMsg').innerHTML = '共 <b>' + us.length + '</b> 人看過・今天 <b>' + t
 + '<br><button type="button" class="chip' + (only ? ' is-on' : '') + '" id="vwOnly" style="margin-top:8px;">只看「看了沒收藏」的人</button>';
 $('vwOnly').onclick = function(){ only = !only; paint(); };
 $('vwList').innerHTML = list.map(function(u){
-return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 2px;border-bottom:1px solid #ECE8EE;"><div style="min-width:0;"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(u.name) + '</b><small style="color:var(--muted);">' + agoStr(u.last) + '・看 ' + u.cnt + ' 次' + (u.cnt > 1 ? '・第一次 ' + agoStr(u.first) : '') + '</small></div>'
+return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 2px;border-bottom:1px solid #ECE8EE;"><div style="min-width:0;"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(u.name) + '</b>' + (u.line ? '<small style="color:var(--muted);display:block;">LINE：' + esc(u.line) + '</small>' : '') + '<small style="color:var(--muted);">' + agoStr(u.last) + '・看 ' + u.cnt + ' 次' + (u.cnt > 1 ? '・第一次 ' + agoStr(u.first) : '') + '</small></div>'
 + '<span style="flex:0 0 auto;align-self:center;font-size:13px;font-weight:700;color:' + (u.hearts ? '#E0335F' : 'var(--muted)') + ';">' + (u.hearts ? '❤️ ' + u.hearts + ' 款' : '沒有收藏') + '</span></div>';
 }).join('');
 }
@@ -477,6 +477,8 @@ $('view').innerHTML =
 + '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button><button type="button" class="btn btn--ghost btn--sm" id="hideSelBtn">🙈 隱藏／顯示</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="socSelBtn">📸 社群圖</button><button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
 + (!IS_OWNER ? '' : '<div class="card"><h2>⚙️ 圖鑑設定</h2>'
 + '<label class="f">圖鑑名稱</label><input class="t" id="setTitle" value="' + esc(BOOK.title) + '">'
++ '<label class="f">🛍️ 上架到官網的哪個分類</label><input class="t" id="setShopCat" value="' + esc(BOOK.sc || '') + '" placeholder="' + esc(BOOK.title) + '">'
++ '<p class="hint" style="margin:4px 0 0;">這本的商品按 🚀 上架時，全部放進這個分類。要跟官網分類的名字<b>一模一樣</b>（例如「史努比 查理布朗」），才會放進原本的分類；空白＝用圖鑑名稱。</p>'
 + '<label class="f">說明（客人會看到，可以不填）</label><textarea class="t" id="setSub" placeholder="例如：2027 年 1 月 福岡連線可以帶回來">' + esc(BOOK.sub) + '</textarea>'
 + '<label style="display:flex;gap:8px;align-items:center;margin:8px 0 12px;font-size:14px;"><input type="checkbox" id="setHidden"' + (BOOK.hidden ? ' checked' : '') + '> 🙈 隱藏這本（客人看不到；適合「待處理」、已結束的圖鑑）</label>'
 + '<button type="button" class="btn btn--full" id="saveSetBtn">儲存設定</button>'
@@ -647,6 +649,7 @@ function readSettings(){
 var t = $('setTitle').value.trim();
 if(!t){ alert('請填圖鑑名稱'); return false; }
 BOOK.title = t.slice(0, 60); BOOK.sub = $('setSub').value.trim().slice(0, 200); BOOK.hidden = $('setHidden').checked;
+BOOK.sc = $('setShopCat').value.trim().slice(0, 40);
 return true;
 }
 async function saveSettings(){
@@ -1044,7 +1047,7 @@ var gn = [it.anote || '', '❤️ 圖鑑「' + BOOK.title + '」' + (HEARTS[it.i
 if(gn) g.adminNote = gn;
 return g;
 }
-var o = { type: 'item', name: it.name, sub: it.note || '', category: charName(it.c) || BOOK.title };
+var o = { type: 'item', name: it.name, sub: it.note || '', category: BOOK.sc || BOOK.title };   // 上架到「圖鑑設定」選的官網分類（不是圖鑑裡的分頁）
 // 補充說明裡有「款式：A／B／C」（或 顏色／角色／尺寸）→ 上架時自動變成客人可以選的選項，那一行不放進說明
 var lines = String(it.note || '').split('\n'), keep = [];
 lines.forEach(function(ln){
