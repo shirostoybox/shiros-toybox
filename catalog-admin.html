@@ -543,10 +543,20 @@ return { label: '', list: [] };
 // 官網照片的小圖：Shopify 用自己的縮圖，其他網站（X／Twitter 等）透過 wsrv 縮小，才不會空白
 function thumbOf(u, w){
 u = String(u || '');
+if(u.indexOf(CDN) === 0) return u;   // 自己上傳的（放在 Cloudflare）直接讀
+
 if(/\/cdn\/shop\//.test(u)) return u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=' + w;
 if(/^https?:\/\/[^\/]+\.jp\//i.test(u)) u = location.origin + '/api/img?u=' + encodeURIComponent(u);   // amiami 這類會擋縮圖服務：經東京中繼
 return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=' + w + '&h=' + w + '&fit=inside';
 }
+// 照片經縮圖服務讀不到（有些網站會擋）→ 同一張改直接讀原網址（每張只換一次）
+document.addEventListener('error', function(e){
+var t = e.target; if(!t || t.tagName !== 'IMG' || t.getAttribute('data-fb')) return;
+var src = t.getAttribute('src') || '', m = src.match(/^https:\/\/wsrv\.nl\/\?url=([^&]+)/); if(!m) return;
+var u = decodeURIComponent(m[1]), r = u.match(/\/api\/img\?u=([^&]+)/); if(r) u = decodeURIComponent(r[1]);
+if(!/^https?:\/\//.test(u)) return;
+t.setAttribute('data-fb', '1'); t.setAttribute('referrerpolicy', 'no-referrer'); t.src = u;
+}, true);
 // 🤖 AI 配照片：照片先在手機上縮成 512px 再送（很小），回傳每一款配哪一張
 async function aiMatch(name, targets, gallery, msgEl){
 var imgs = [];
@@ -802,7 +812,10 @@ openModal('<h3>✏️ 編輯</h3>'
 + '<details style="margin-top:10px;padding:10px 12px;border-radius:14px;background:#F7F5F8;"><summary style="font-weight:700;font-size:14px;">➕ 補其他照片（貼照片網址）</summary>'
 + '<p class="hint" style="margin:6px 0;">在官網長按照片 →「拷貝影像位址」，貼到下面，一行一個，可以一次貼很多。</p>'
 + '<textarea class="t" id="edAddG" style="min-height:70px;" placeholder="https://…jpg"></textarea>'
-+ '<button type="button" class="btn btn--ghost btn--full btn--sm" id="edAddGBtn" style="margin-top:6px;">加進照片清單</button></details>'
++ '<button type="button" class="btn btn--ghost btn--full btn--sm" id="edAddGBtn" style="margin-top:6px;">加進照片清單</button>'
++ '<p class="hint" style="margin:10px 0 6px;">或直接從手機相簿選照片上傳（可以一次選好幾張）：</p>'
++ '<input type="file" id="edUpG" accept="image/*" multiple style="display:none;">'
++ '<button type="button" class="btn btn--full btn--sm" id="edUpGBtn">📷 從相簿上傳照片</button></details>'
 + '<div style="margin-top:10px;padding:10px 12px;border-radius:14px;background:' + (it.pid ? '#EAF3DE' : '#F7F5F8') + ';"><b style="font-size:14px;">🔗 對應的官網商品（客人可以點「點我喊單」）</b>'
 + '<p class="hint" style="margin:4px 0 6px;">' + (it.pid ? '✅ 已連到官網商品 <b>' + esc(it.pid) + '</b>' + (it.pz ? '（限時專區，專區關了客人頁會自動顯示「已截止」）' : '') : '從圖鑑按 🚀 上架的會自動連好。以前上架的：到官網那件商品按分享 →「複製連結」，貼到這裡。') + '</p>'
 + '<input class="t" id="edPid" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://shiros-toybox.vercel.app/p/…">'
@@ -886,6 +899,7 @@ var u = it.g[Number(d.getAttribute('data-pkdel'))]; if(!u) return;
 if(!confirm('刪掉這張照片？（只是從清單拿掉，官網不會動）')) return;
 it.g = it.g.filter(function(x){ return x !== u; });
 XSEL = XSEL.filter(function(x){ return x !== u; });
+if(u.indexOf(CDN + 'catalog/img/') === 0){ try{ await api('admin-catalog-delete-photos', { paths: [u.slice(CDN.length).split('?')[0]] }); }catch(err){} }
 if(it.x) it.x = it.x.filter(function(x){ return x !== u; });
 if(!it.g.length){ delete it.g; delete it.x; }
 try{ await saveBook(); }catch(err){ alert('儲存失敗：' + err.message); return; }
@@ -918,6 +932,33 @@ if(!m){ alert('看不懂這個連結。請到官網那件商品按分享 →「�
 linkPid(m[1], this);
 };
 if($('edPidOff')) $('edPidOff').onclick = function(){ if(confirm('取消連結？客人頁會變回只有「✅ 已上架」，不能直接點去喊單')) linkPid('', this); };
+// 📷 從相簿上傳：縮成長邊 1200 存到 Cloudflare（不用 Supabase），加進照片清單
+if($('edUpGBtn')) $('edUpGBtn').onclick = function(){ $('edUpG').click(); };
+if($('edUpG')) $('edUpG').onchange = async function(){
+var fs = Array.prototype.slice.call(this.files || []); this.value = '';
+if(!fs.length) return;
+var btn = $('edUpGBtn'), had = !!(it.g && it.g.length), g = (it.g || []).slice();
+if(!had && it.m) g.push(it.m);
+var room = 20 - g.length; if(room <= 0){ alert('這款照片已經 20 張了，先刪掉幾張再上傳'); return; }
+fs = fs.slice(0, room);
+btn.disabled = true; var ok = 0;
+for(var i = 0; i < fs.length; i++){
+btn.textContent = '上傳中… ' + (i + 1) + ' / ' + fs.length;
+try{
+var im = await loadImg(await blobToDataUrl(fs[i]));
+var key = 'u' + (Date.now() + i).toString(36);
+var path = 'catalog/img/' + BOOK.id + '/' + it.id + '-' + key + '.jpg';
+await api('admin-catalog-upload', { files: [{ path: path, dataUrl: toJpeg(im, 1200, 0.85) }] }, 60000);
+g.push(CDN + path); ok++;
+}catch(e){ console.error(e); }
+}
+btn.disabled = false; btn.textContent = '📷 從相簿上傳照片';
+if(!ok){ alert('照片上傳失敗，請再試一次'); return; }
+it.g = g; if(!had && it.v) it.gp = 1;
+try{ await saveBook(); }catch(e){ alert('儲存失敗：' + e.message); return; }
+toast('上傳了 ' + ok + ' 張' + (ok < fs.length ? '（' + (fs.length - ok) + ' 張失敗）' : ''));
+editItem(it.id);
+};
 // ➕ 補照片：網址加進官網照片清單（不存 Cloudflare；客人點開往右滑就看得到，上架時才抓）
 if($('edAddGBtn')) $('edAddGBtn').onclick = async function(){
 var us = String($('edAddG').value || '').match(/https:\/\/[^\s"'<>]+/g) || [];
@@ -1013,6 +1054,7 @@ BOOK.items = BOOK.items.filter(function(it){ return !set[it.id]; });
 try{
 await saveBook();
 var paths = []; gone.forEach(function(it){ if(it.v){ paths.push('catalog/img/' + BOOK.id + '/' + it.id + '.jpg', 'catalog/img/' + BOOK.id + '/' + it.id + '-s.jpg'); } });
+gone.forEach(function(it){ (it.g || []).forEach(function(u){ if(u.indexOf(CDN + 'catalog/img/') === 0) paths.push(u.slice(CDN.length).split('?')[0]); }); });   // 自己上傳的照片一起刪
 for(var i = 0; i < paths.length; i += 300){ try{ await api('admin-catalog-delete-photos', { paths: paths.slice(i, i + 300) }); }catch(e){} }
 ids.forEach(function(x){ delete SEL[x]; });
 renderBook(); toast('已刪除 ' + gone.length + ' 款');
