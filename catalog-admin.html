@@ -489,11 +489,13 @@ bindBook();
 }
 function renderItems(){
 var counts = {}; BOOK.items.forEach(function(it){ counts[it.c] = (counts[it.c] || 0) + 1; });
-var nPick = BOOK.items.filter(needPick).length, nHid = BOOK.items.filter(function(x){ return x.h; }).length;
+var nPick = BOOK.items.filter(needPick).length, nHid = BOOK.items.filter(function(x){ return x.h; }).length, nHeart = BOOK.items.filter(function(x){ return (HEARTS[x.id] || 0) > 0; }).length;
+if(FILTER === '__heart' && !nHeart) FILTER = '';
 if(FILTER === '__pick' && !nPick) FILTER = '';
 if(FILTER === '__hid' && !nHid) FILTER = '';
 $('fChips').innerHTML = (nPick ? '<button type="button" class="chip' + (FILTER === '__pick' ? ' is-on' : '') + '" data-f="__pick" style="border-color:#F59E0B;">📷 待選照片 ' + nPick + '</button>' + (IS_OWNER ? '<button type="button" class="chip" id="aiPickAll" style="border-color:#8B5CF6;color:#6D28D9;">🤖 AI 一次選好</button>' : '') : '')
 + '<button type="button" class="chip' + (!FILTER ? ' is-on' : '') + '" data-f="">全部 ' + BOOK.items.length + '</button>'
++ (nHeart ? '<button type="button" class="chip' + (FILTER === '__heart' ? ' is-on' : '') + '" data-f="__heart">❤️ 有人收藏 ' + nHeart + '</button>' : '')
 + (nHid ? '<button type="button" class="chip' + (FILTER === '__hid' ? ' is-on' : '') + '" data-f="__hid">🙈 隱藏中 ' + nHid + '</button>' : '')
 + BOOK.chars.filter(function(c){ return counts[c.k]; }).map(function(c){ return '<button type="button" class="chip' + (FILTER === c.k ? ' is-on' : '') + '" data-f="' + esc(c.k) + '">' + esc(c.name) + ' ' + counts[c.k] + '</button>'; }).join('');
 var rcount = {}; BOOK.items.forEach(function(it){ (it.r || []).forEach(function(k){ rcount[k] = (rcount[k] || 0) + 1; }); });
@@ -586,7 +588,7 @@ msg.innerHTML = '🤖 選好 ' + done + ' 款' + (skip.length ? '<br><span style
 $('aiAllClose').style.display = ''; $('aiAllClose').onclick = closeModal;
 }
 function needPick(it){ return !!(it && it.g && it.g.length && !it.gp); }
-function inFilter(it){ return !FILTER || (FILTER === '__pick' ? needPick(it) : FILTER === '__hid' ? !!it.h : it.c === FILTER); }
+function inFilter(it){ return !FILTER || (FILTER === '__pick' ? needPick(it) : FILTER === '__hid' ? !!it.h : FILTER === '__heart' ? (HEARTS[it.id] || 0) > 0 : it.c === FILTER); }
 function mdStr(t){ var d = new Date(Number(t)); return (d.getMonth() + 1) + '/' + d.getDate(); }
 function updateSelbar(){
 var n = Object.keys(SEL).length;
