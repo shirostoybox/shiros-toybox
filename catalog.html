@@ -364,9 +364,17 @@ $('viewerPanel').innerHTML = (canOrder(it) ? '' : orderClosed(it) ? '<span style
 $('viewer').classList.add('is-open');
 }
 // 官網照片：Shopify 直接縮圖；其他日本網站（例如 amiami）會擋縮圖服務，改經我們東京的中繼抓一次，縮圖服務會快取，之後不再打擾中繼
+// 照片經縮圖服務讀不到（有些網站會擋）→ 同一張改直接讀原網址（每張只換一次）
+document.addEventListener('error', function(e){
+var t = e.target; if(!t || t.tagName !== 'IMG' || t.getAttribute('data-fb')) return;
+var src = t.getAttribute('src') || '', m = src.match(/^https:\/\/wsrv\.nl\/\?url=([^&]+)/); if(!m) return;
+var u = decodeURIComponent(m[1]), r = u.match(/\/api\/img\?u=([^&]+)/); if(r) u = decodeURIComponent(r[1]);
+if(!/^https?:\/\//.test(u)) return;
+t.setAttribute('data-fb', '1'); t.setAttribute('referrerpolicy', 'no-referrer'); t.src = u;
+}, true);
 function extSrc(u){ return /^https?:\/\/[^\/]+\.jp\//i.test(u) ? location.origin + '/api/img?u=' + encodeURIComponent(u) : u; }
-function extBig(u){ return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=900' : 'https://wsrv.nl/?url=' + encodeURIComponent(extSrc(u)) + '&w=900&h=900&fit=inside'; }
-function extThumb(u){ return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=160' : 'https://wsrv.nl/?url=' + encodeURIComponent(extSrc(u)) + '&w=160&h=160&fit=inside'; }
+function extBig(u){ if(u.indexOf(CDN) === 0) return u; return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=900' : 'https://wsrv.nl/?url=' + encodeURIComponent(extSrc(u)) + '&w=900&h=900&fit=inside'; }
+function extThumb(u){ if(u.indexOf(CDN) === 0) return u; return /\/cdn\/shop\//.test(u) ? u + (u.indexOf('?') === -1 ? '?' : '&') + 'width=160' : 'https://wsrv.nl/?url=' + encodeURIComponent(extSrc(u)) + '&w=160&h=160&fit=inside'; }
 function closeViewer(){ $('viewer').classList.remove('is-open'); $('viewerCar').innerHTML = ''; $('viewerCnt').textContent = ''; }
 // 一款的所有照片（大圖＋小圖＋標籤）
 function itemPics(it){
