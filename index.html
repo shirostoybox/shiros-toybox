@@ -147,6 +147,14 @@ body.home-solid .page:has(.view[data-view="home"].is-active){ background:var(--i
 body.home-empty .view[data-view="home"] .hero{ min-height:calc(100dvh - 150px - env(safe-area-inset-bottom)); display:flex; align-items:center; }
 body.home-empty .view[data-view="home"] .hero-content{ width:100%; }
 /* 首頁：限時連線新上架 */
+.hcat{ background:var(--ink-2); padding:2px 0 20px; }
+.hcat-head{ display:flex; align-items:center; gap:8px; padding:0 24px 10px; font-size:15.5px; font-weight:800; color:var(--text-light); }
+.hcat-row{ display:flex; gap:12px; overflow-x:auto; padding:0 24px 4px; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+.hcat-row::-webkit-scrollbar{ display:none; }
+.hcat-item{ flex:0 0 72px; display:flex; flex-direction:column; align-items:center; gap:6px; padding:0; border:none; background:none; color:var(--text-light); font-family:var(--font-body); cursor:pointer; }
+.hcat-img{ width:68px; height:68px; border-radius:18px; overflow:hidden; background:#fff; border:2px solid rgba(255,255,255,.14); }
+.hcat-img img{ display:block; width:100%; height:100%; object-fit:cover; }
+.hcat-name{ width:76px; font-size:11.5px; font-weight:700; line-height:1.3; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .hln{ background:var(--ink-2); padding:4px 0 22px; }
 .hln-head{ display:flex; align-items:center; gap:8px; padding:0 24px 12px; }
 .hln-title{ display:inline-flex; align-items:center; gap:7px; font-size:15.5px; font-weight:800; color:var(--text-light); white-space:nowrap; }
@@ -1487,6 +1495,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 </div>
 </section>
 <div id="homeLiveNew"></div>
+<div id="homeCats"></div>
 <!-- 首頁不再顯示專區卡片（商品頁上方已經有），保留元素讓程式不出錯 -->
 <div class="live-entries" id="liveEntries" style="display:none;"></div>
 <div class="paused-notice-slot" id="homePausedNotice"></div>
@@ -1769,7 +1778,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261220-1500';
+var APP_VERSION = '20261221-0100';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2034,6 +2043,7 @@ async function loadLiveZones(){
 try{
 var data = await callMemberApi('get-live-zones');
 LIVE_ZONES = data.zones || [];
+SHOP_PV = data.pv || '';
 }catch(e){ LIVE_ZONES = []; }
 }
 function zoneById(id){
@@ -2074,7 +2084,33 @@ function zoneColorClass(z){
 var c = z && z.color;
 return 'zone-' + (ZONE_COLOR_KEYS.indexOf(c) !== -1 ? c : 'gold');
 }
-var LAST_PRODUCTS_LOAD = 0;   // 上次真的抓商品清單的時間（切回網站時判斷要不要重抓）
+var LAST_PRODUCTS_LOAD = 0;
+var SHOP_PV = '';          // 資料庫裡商品清單的最新版本（跟專區一起拿，不多一次請求）
+var SHOP_SNAP_V = '';      // 目前畫面用的 Cloudflare 清單版本
+var SHOP_REFRESHING = false;   // 上次真的抓商品清單的時間（切回網站時判斷要不要重抓）
+// 🛍️ Cloudflare 上的商品清單：shop/products.json（後台改商品後，第一個打開網站的客人會請系統更新，其他人直接讀新的）
+async function fetchShopSnapshot(){
+var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 12000) : null;
+try{
+var r = await fetch(IMG_CDN_DEFAULT + '/shop/products.json?t=' + Date.now(), ctrl ? { signal: ctrl.signal, credentials:'omit', cache:'no-store' } : { credentials:'omit', cache:'no-store' });
+if(!r.ok) return null;
+var d = await r.json();
+return (d && Array.isArray(d.items) && d.v) ? d : null;
+}catch(e){ return null; }
+finally{ if(timer) clearTimeout(timer); }
+}
+// 清單比較舊：請系統更新，更新好再讀一次、重畫畫面（客人先看到舊的，1～2 秒後自動變新的）
+function refreshShopSnapshotLater(){
+if(SHOP_REFRESHING) return;
+SHOP_REFRESHING = true;
+callMemberApi('shop-publish').then(function(r){
+if(!r || !r.ok || !r.v || r.v === SHOP_SNAP_V) return;
+SHOP_PV = r.v;
+return loadProducts().then(function(){ try{ renderCategoryNav(); renderHome(); renderShop(); renderLive(); }catch(e){} });
+}).catch(function(e){ console.warn('商品清單更新失敗：', e && e.message); })
+.finally(function(){ SHOP_REFRESHING = false; });
+}
 async function loadProducts(){
 // 省流量＋安全：客人只下載「沒隱藏」的商品，而且只拿畫面用得到的欄位
 // （不會下載客訂商品的真實名稱、指定客人等內部資料）。萬一欄位名稱對不上，自動退回舊的讀法，不會讀不到商品。
@@ -2088,9 +2124,23 @@ var q = supabaseClient.from('products').select(cols).not('is_hidden', 'is', true
 if(closedZoneIds.length) q = q.or('live_zone_id.is.null,live_zone_id.not.in.(' + closedZoneIds.map(function(id){ return '"' + id.replace(/"/g, '') + '"'; }).join(',') + ')');
 return q.order('featured', { ascending:false });
 }
-var res = await prodQuery(PRODUCT_COLS);
+// 🛍️ 客人：先讀 Cloudflare 上的商品清單（不吃 Supabase 流量）；讀不到才照舊從 Supabase 讀
+var res = null;
+if(!isAdminHint()){
+var snap = await fetchShopSnapshot();
+if(snap){
+res = { data: snap.items.filter(function(p){ return !(p.live_zone_id && closedZoneIds.indexOf(String(p.live_zone_id)) !== -1); }) };
+SHOP_SNAP_V = snap.v || '';
+if(SHOP_PV && SHOP_SNAP_V !== SHOP_PV) refreshShopSnapshotLater();
+}else{
+refreshShopSnapshotLater();   // Cloudflare 還沒有清單（第一次）→ 請系統做一份，這次先照舊讀
+}
+}
+if(!res){
+res = await prodQuery(PRODUCT_COLS);
 if(res && res.error){ console.warn('商品精簡讀取失敗，改用完整讀取：', res.error.message); res = await prodQuery('*'); }
 if(res && res.error){ PRODUCTS_SKIP_CLOSED = false; res = await supabaseClient.from('products').select('*').order('featured', { ascending:false }); }
+}
 if(res && res.data) rememberPhotoSlots(res.data);
 if(res.error){ showError('商品讀取失敗：' + res.error.message); return; }
 LAST_PRODUCTS_LOAD = Date.now();
@@ -12139,12 +12189,17 @@ return '<article class="card'+(PICK_SEL.indexOf(p.id) !== -1 ? ' is-picked' : ''
 + (p.isLuxury ? '<span class="type-chip" style="margin-left:4px;background:#1B1E27;color:#E9C46A;border-color:#1B1E27;">🏷️ 特選商品</span>' : '')
 + (isAddonProduct(p) ? '<span class="type-chip" style="margin-left:4px;background:#E0F2FE;color:#075985;border-color:#E0F2FE;">🛒 加購商品</span>' : '')
 + (p.isPrivate ? '<span class="type-chip" style="margin-left:4px;background:#EFE7FF;color:#6D3FD1;border-color:#EFE7FF;">🔒 客訂</span>' : (p.isCustom ? '<span class="type-chip" style="margin-left:4px;background:#EFE7FF;color:#6D3FD1;border-color:#EFE7FF;">✨ 客訂</span>' : ''))
-+ '<h3 class="card-title">' + p.name + '<span class="sub">' + p.sub + '</span></h3>'
++ '<h3 class="card-title">' + p.name + (cardShowsSub(p) ? '<span class="sub">' + p.sub + '</span>' : '') + '</h3>'
 + ((p.options || []).length && !(p.isPrivate && !p.privateAccess) ? '<p style="margin:2px 0 4px;font-size:11.5px;color:var(--muted);">'+[[p.options,p.optionLabel],[p.options2,p.optionLabel2]].filter(function(x){ return (x[0]||[]).length; }).map(function(x){ return x[0].length+'種'+escHtml(x[1] || '規格'); }).join('・')+'可選</p>' : '')
 + '<div class="card-meta"><span class="price">' + productPriceText(p) + (p.priceDrop ? '<span class="price-drop"'+(p.priceWas > Number(p.price) ? ' title="原價 NT$'+p.priceWas+'"' : '')+'><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5 6 8l2.5-2.5L13.5 11"/><path d="M9.5 11h4V7"/></svg>降價</span>' : '') + '</span><span class="stock stock--' + p.stock + '">' + stockLabel + '</span></div>'
 + depositNoteHTML
 + orderBtnHTML
 + '</div></article>';
+}
+// 商品卡片上只有扭蛋顯示說明（全幾種、指定規則）；其他商品的說明點進去才看得到，外面比較乾淨
+function cardShowsSub(p){
+if(!p || !p.sub) return false;
+return p.cat === 'gacha' || (Array.isArray(p.alsoCats) && p.alsoCats.some(function(c){ return c && c.cat === 'gacha'; }));
 }
 function bindCardButtons(container){
 var plusBtns = container.querySelectorAll('[data-plus1]');
@@ -12383,6 +12438,57 @@ if(p) openOrderModal(p);
 });
 }
 }
+// 🛍️ 首頁「逛分類」：開放中的限時專區分類（照老闆排的順序）＋現貨／預購的分類，可以左右滑，點了直接到那個分類
+function renderHomeCats(){
+var el = document.getElementById('homeCats');
+if(!el) return;
+var items = [];
+function newestIn(list){ var b = null; list.forEach(function(p){ if(!b || String(p.createdAt || '') > String(b.createdAt || '')) b = p; }); return b; }
+function catsOf(list){
+var cats = {}, keys = [];
+list.forEach(function(p){
+if(p.cat && !cats[p.cat]){ cats[p.cat] = p.catLabel || catLabelFor(p.cat); keys.push(p.cat); }
+(p.alsoCats || []).forEach(function(c){ if(!cats[c.cat]){ cats[c.cat] = catLabelFor(c.cat) || c.label || c.cat; keys.push(c.cat); } });
+});
+return { cats: cats, keys: keys };
+}
+openZones().forEach(function(z){
+var list = liveProducts().filter(function(p){ return p.stock === 'live_limited' && p.liveZoneId === z.id && !(p.isPrivate && !p.privateAccess); });
+if(!list.length) return;
+var c = catsOf(list);
+if(c.keys.indexOf(DONTMISS_CAT) > 0){ c.keys.splice(c.keys.indexOf(DONTMISS_CAT), 1); c.keys.unshift(DONTMISS_CAT); }
+liveOrderedTabs(z.id, ['all'].concat(c.keys)).forEach(function(k){
+if(k === 'all' || !c.cats[k]) return;
+var p = newestIn(list.filter(function(x){ return prodInCat(x, k); }));
+if(p) items.push({ zone: z.id, cat: k, label: c.cats[k], pid: p.id });
+});
+});
+if(!isRegularPaused()){
+var reg = regularProducts().filter(function(p){ return !(p.isPrivate && !p.privateAccess); });
+var rc = catsOf(reg);
+rc.keys.forEach(function(k){
+var p = newestIn(reg.filter(function(x){ return prodInCat(x, k); }));
+if(p) items.push({ zone: '', cat: k, label: rc.cats[k], pid: p.id });
+});
+}
+if(items.length < 2){ el.innerHTML = ''; return; }
+el.innerHTML = '<div class="hcat"><div class="hcat-head">🛍️ 逛分類</div><div class="hcat-row">'
++ items.map(function(it, i){
+return '<button type="button" class="hcat-item" data-hc="'+i+'"><span class="hcat-img"><img src="'+productThumbUrl(it.pid)+'" alt="" loading="lazy" decoding="async" onerror="if(thumbImgFail(this))return;this.style.visibility=\'hidden\';"></span><span class="hcat-name">'+escHtml(it.label)+'</span></button>';
+}).join('')
++ '</div></div>';
+el.querySelector('.hcat-row').addEventListener('click', function(e){
+var b = e.target.closest ? e.target.closest('[data-hc]') : null; if(!b) return;
+var it = items[+b.getAttribute('data-hc')]; if(!it) return;
+if(it.zone){
+currentLiveZoneId = it.zone; liveCategory = it.cat; liveQuery = '';
+var lsi = document.getElementById('liveSearch'); if(lsi) lsi.value = '';
+showView('live');
+}else{
+setCategory(it.cat); showView('shop');
+}
+});
+}
 // 商品列表最下面：提醒客人之後再回來看新品
 function setEndNote(id, show){
 var el = document.getElementById(id);
@@ -12392,6 +12498,7 @@ function renderHome(){
 renderPausedNotices();
 renderRegularEntry();
 renderHomeLiveNew();
+renderHomeCats();
 var grid = document.getElementById('homeGrid');
 var list = [];
 var regList = regularProducts();
@@ -14277,10 +14384,8 @@ return pubImgBase() + 'zonecover-' + encodeURIComponent(zoneId) + '.jpg' + (v ? 
 function zoneShareUrl(zone, ver){
 // 自己網域的 /z/專區編號：LINE、Threads 會顯示專區預覽，點開後一樣進到 LINE 裡的專區
 // 後面加「版本號」：封面圖或商品數量一變，網址就不同，LINE 會重新抓預覽（不會一直顯示舊的圖）
-var qs = [];
-if(zone.note) qs.push('n=' + encodeURIComponent(zone.note));
-if(ver) qs.push('v=' + ver);
-return window.location.origin + '/z/' + encodeURIComponent(zone.id) + (qs.length ? '?' + qs.join('&') : '');
+// 短網址：專區名稱不放在網址裡（分享預覽會自己去查），只留專區編號＋版本號
+return window.location.origin + '/z/' + encodeURIComponent(zone.id) + (ver ? '?v=' + ver : '');
 }
 // 專區分享版本號：封面圖最後更新時間＋這個專區的商品數量
 async function zoneShareVer(zone){
