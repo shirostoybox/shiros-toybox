@@ -17,10 +17,10 @@ async function coverUrl(file, tag) {
   return SUPA_IMG + file + '?v=' + tag;
 }
 
-// LINE 預覽圖的樣子由照片的長寬決定：直的照片會變成很長一張、被裁掉。
-// 一律補白邊成正方形（1200×1200），每件商品的預覽都長一樣、照片完整（縮圖服務做，不用 Supabase）
+// LINE 預覽框是橫的（約 1.9：1）：正方形照片會被放在中間、兩邊補灰色模糊；直的照片會被裁掉。
+// 一律做成 1200×630 的橫圖、商品完整放中間、兩邊補白色 → 整個框都填滿、每件都長一樣（縮圖服務做，不用 Supabase）
 function squareImg(u) {
-  return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=1200&h=1200&fit=contain&cbg=ffffff&output=jpg&q=85';
+  return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=1200&h=630&fit=contain&cbg=ffffff&output=jpg&q=85';
 }
 
 function esc(s) {
