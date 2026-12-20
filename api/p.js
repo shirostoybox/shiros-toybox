@@ -294,7 +294,35 @@ async function catalogPage(req, res) {
   sendPage(res, { title, desc: '看到喜歡的按 ❤️ 收藏，會優先找尋商品＋開放喊單', image, pageUrl, goUrl, heading: title });
 }
 
+// 分享預覽圖從自己的網址給（/og/商品.jpg）：LINE、Threads、FB 的抓圖機器人都只跟 shiros-toybox 拿，
+// 不會因為外面的縮圖服務擋機器人或太慢而變成沒有圖。做好的圖 Vercel 會存起來，同一張不會重做。
+async function ogImage(req, res) {
+  const file = String(req.query.og || '');
+  if (!/^[A-Za-z0-9_\-]{1,60}\.jpg$/.test(file)) { res.statusCode = 404; return res.end('not found'); }
+  const v = String(req.query.v || '').replace(/[^0-9a-z]/gi, '').slice(0, 24);
+  const src = CDN_IMG + file + (v ? '?v=' + v : '');
+  let buf = null;
+  try {
+    const r = await fetch(squareImg(src), { signal: AbortSignal.timeout(8000) });
+    if (r.ok && /image/.test(r.headers.get('content-type') || '')) buf = Buffer.from(await r.arrayBuffer());
+  } catch (e) { /* 縮圖服務失敗就給原圖 */ }
+  if (!buf) {
+    try {
+      const r2 = await fetch(src, { signal: AbortSignal.timeout(8000) });
+      if (r2.ok) buf = Buffer.from(await r2.arrayBuffer());
+    } catch (e) { /* 也失敗就 404 */ }
+    if (!buf) { res.statusCode = 404; return res.end('not found'); }
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
+  } else {
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=31536000, immutable');
+  }
+  res.setHeader('Content-Type', 'image/jpeg');
+  res.setHeader('Content-Length', String(buf.length));
+  return res.end(buf);
+}
+
 module.exports = async (req, res) => {
+  if (req.query && req.query.og) return ogImage(req, res);
   if (req.query && req.query.book) return catalogPage(req, res);
   if (req.query && req.query.vote) return votePage(req, res);
   if (req.query && req.query.pick) return pickPage(req, res);
@@ -343,7 +371,7 @@ module.exports = async (req, res) => {
   const image = product && product.is_private
     ? 'https://' + host + '/custom-cover.jpg'
     : product
-    ? squareImg(CDN_IMG + product.id + (optSlot > 1 && optSlot <= 20 ? '-' + optSlot : '') + '.jpg' + (product.image_version ? '?v=' + product.image_version : ''))
+    ? 'https://' + host + '/og/' + product.id + (optSlot > 1 && optSlot <= 20 ? '-' + optSlot : '') + '.jpg' + (product.image_version ? '?v=' + encodeURIComponent(product.image_version) : '')
     : '';
 
   const html = '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
@@ -355,7 +383,7 @@ module.exports = async (req, res) => {
     + '<meta property="og:title" content="' + esc(title) + '">'
     + '<meta property="og:description" content="' + esc(desc) + '">'
     + '<meta property="og:url" content="' + esc(pageUrl) + '">'
-    + (image ? '<meta property="og:image" content="' + esc(image) + '"><meta property="og:image:alt" content="' + esc(product.name) + '">' : '')
+    + (image ? '<meta property="og:image" content="' + esc(image) + '">' + (product && !product.is_private ? '<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' : '') + '<meta property="og:image:alt" content="' + esc(product.name) + '">' : '')
     + '<meta name="twitter:card" content="summary_large_image">'
     + '<meta name="twitter:title" content="' + esc(title) + '">'
     + '<meta name="twitter:description" content="' + esc(desc) + '">'
