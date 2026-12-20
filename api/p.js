@@ -17,6 +17,12 @@ async function coverUrl(file, tag) {
   return SUPA_IMG + file + '?v=' + tag;
 }
 
+// LINE 預覽圖的樣子由照片的長寬決定：直的照片會變成很長一張、被裁掉。
+// 一律補白邊成正方形（1200×1200），每件商品的預覽都長一樣、照片完整（縮圖服務做，不用 Supabase）
+function squareImg(u) {
+  return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=1200&h=1200&fit=contain&cbg=ffffff&output=jpg&q=85';
+}
+
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -337,7 +343,7 @@ module.exports = async (req, res) => {
   const image = product && product.is_private
     ? 'https://' + host + '/custom-cover.jpg'
     : product
-    ? CDN_IMG + product.id + (optSlot > 1 && optSlot <= 20 ? '-' + optSlot : '') + '.jpg' + (product.image_version ? '?v=' + product.image_version : '')
+    ? squareImg(CDN_IMG + product.id + (optSlot > 1 && optSlot <= 20 ? '-' + optSlot : '') + '.jpg' + (product.image_version ? '?v=' + product.image_version : ''))
     : '';
 
   const html = '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
