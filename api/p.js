@@ -31,7 +31,14 @@ function esc(s) {
 
 async function zonePage(req, res) {
   const zoneId = String(req.query.zone || '').trim();
-  const note = String(req.query.n || '').trim().slice(0, 40);
+  let note = String(req.query.n || '').trim().slice(0, 40);
+  // 短網址（沒有 n=）：專區名稱從 Cloudflare 上的「開放中專區」清單拿（不吃 Supabase 流量）
+  if (!note && /^[A-Za-z0-9_\-]+$/.test(zoneId)) {
+    try {
+      const tr = await fetch(CDN_IMG + 'catalog/trips.json?t=' + Date.now(), { signal: AbortSignal.timeout(5000) });
+      if (tr.ok) { const td = await tr.json(); const z = (td && Array.isArray(td.trips) ? td.trips : []).find((x) => x && x.id === zoneId); if (z) note = String(z.note || '').trim().slice(0, 40); }
+    } catch (e) { /* 拿不到名稱就只顯示「限時連線專區」 */ }
+  }
   let image = '';
   let count = 0;
   if (/^[A-Za-z0-9_\-]+$/.test(zoneId)) {
@@ -66,7 +73,7 @@ async function zonePage(req, res) {
   const host = (req.headers && req.headers.host) || 'shiros-toybox.vercel.app';
   const zver = String(req.query.v || '').replace(/[^0-9a-z]/gi, '').slice(0, 16);
   const zqs = [];
-  if (note) zqs.push('n=' + encodeURIComponent(note));
+  if (req.query.n) zqs.push('n=' + encodeURIComponent(note));
   if (zver) zqs.push('v=' + zver);
   const pageUrl = 'https://' + host + '/z/' + encodeURIComponent(zoneId) + (zqs.length ? '?' + zqs.join('&') : '');
   const goUrl = 'https://liff.line.me/' + LIFF_ID + '?view=live&zone=' + encodeURIComponent(zoneId);
