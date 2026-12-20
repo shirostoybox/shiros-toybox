@@ -298,6 +298,35 @@ c.fillStyle = '#fff'; c.font = '900 30px ' + SOC_FONT; c.fillText(String(startNo
 c.fillStyle = '#9D174D'; c.font = '700 30px ' + SOC_FONT; c.fillText(socFitText(c, SOC_FOOT, 1020), 540, GH - 40);
 return cv;
 }
+// 📸 自己挑：這本全部有照片的款都列出來，照點的順序編號，挑好按下一步做圖
+function socPickFrom(items){
+var picked = [];
+openModal('<h3>🖐 自己挑要放的款</h3><p class="hint">共 ' + items.length + ' 款（由新到舊）。照你想要的順序一個一個點，點到的會出現編號；點錯再點一次就取消。</p>'
++ '<div id="spGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-height:58vh;overflow-y:auto;"></div>'
++ '<div class="row" style="gap:8px;margin-top:10px;"><button type="button" class="btn btn--ghost btn--sm" id="spClear" style="flex:1;">全部取消</button><button type="button" class="btn btn--ghost btn--sm" id="spBack" style="flex:1;">返回</button></div>'
++ '<button type="button" class="btn btn--pink btn--full" id="spNext" style="margin-top:8px;" disabled>下一步：做圖（已選 0 款）</button>');
+function paint(){
+$('spGrid').innerHTML = items.map(function(it, i){
+var k = picked.indexOf(i), on = k !== -1;
+return '<button type="button" data-sp="' + i + '" style="position:relative;padding:0;border:3px solid ' + (on ? '#E0335F' : '#ECE8EE') + ';border-radius:12px;background:#fff;overflow:hidden;text-align:left;">'
++ '<div style="aspect-ratio:1;"><img src="' + esc(CDN + 'catalog/img/' + BOOK.id + '/' + it.id + '-s.jpg?v=' + it.v) + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;' + (on ? '' : 'opacity:.75;') + '"></div>'
++ '<div style="font-size:10.5px;line-height:1.25;padding:2px 4px 4px;max-height:2.6em;overflow:hidden;color:#374151;">' + esc(it.name || '') + '</div>'
++ (on ? '<span style="position:absolute;left:3px;top:3px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:#E0335F;color:#fff;font-size:12px;font-weight:800;line-height:22px;text-align:center;">' + (k + 1) + '</span>' : '')
++ '</button>';
+}).join('');
+var nb = $('spNext'); nb.disabled = !picked.length; nb.textContent = '下一步：做圖（已選 ' + picked.length + ' 款）';
+}
+$('spGrid').onclick = function(e){
+var b = e.target.closest('[data-sp]'); if(!b) return;
+var i = +b.getAttribute('data-sp'), k = picked.indexOf(i);
+if(k === -1){ if(picked.length >= 200){ toast('一次最多 200 款'); return; } picked.push(i); } else picked.splice(k, 1);
+var top = this.scrollTop; paint(); this.scrollTop = top;
+};
+$('spClear').onclick = function(){ picked = []; paint(); };
+$('spBack').onclick = function(){ closeModal(); $('socNewBtn').click(); };
+$('spNext').onclick = function(){ if(!picked.length) return; var sel = picked.map(function(i){ return { bk: BOOK, it: items[i] }; }); closeModal(); socialImages(sel.map(function(x, k){ return { bk: x.bk, it: x.it, no: k + 1 }; })); };
+paint();
+}
 function socialImages(entries){
 entries = (entries || []).filter(function(e){ return e && e.it && e.it.v; });
 if(!entries.length){ toast('先勾要放的商品（要有照片）'); return; }
@@ -640,9 +669,11 @@ var opts = [];
 for(var st = 36; st < list.length; st += 36){ var en = Math.min(st + 36, list.length); opts.push({ a: st, b: en, t: '第 ' + (st + 1) + '–' + en + ' 款' }); }
 opts.push({ a: 0, b: list.length, t: '全部 ' + list.length + ' 款' + (list.length > 36 ? '（九宮格 ' + Math.ceil(list.length / 9) + ' 張）' : '') });
 openModal('<h3>📸 要放哪幾款？</h3><p class="hint">這本有照片的共 ' + list.length + ' 款，由新到舊排。九宮格每 9 款一張圖。款數多的建議分幾天、一次發一段，客人比較看得完；想挑特定商品，可以關掉這個視窗，在商品列表勾選後按下面黑色條的「📸 社群圖」。</p>'
++ '<button type="button" class="btn btn--pink btn--full" id="socPickAll" style="margin-top:10px;">🖐 自己挑（' + list.length + ' 款全部列出來）</button>'
 + opts.map(function(o){ return '<button type="button" class="btn btn--ghost btn--full" data-socn="' + o.a + '-' + o.b + '" style="margin-top:8px;">' + o.t + '</button>'; }).join('')
 + '<button type="button" class="btn btn--ghost btn--full" id="socNClose" style="margin-top:12px;">取消</button>');
 $('socNClose').onclick = closeModal;
+$('socPickAll').onclick = function(){ socPickFrom(list.map(function(x){ return x.it; })); };
 document.querySelectorAll('[data-socn]').forEach(function(b){ b.onclick = function(){ var r = b.getAttribute('data-socn').split('-').map(Number); closeModal(); socialImages(list.slice(r[0], r[1]).map(function(x, k){ return { bk: BOOK, it: x.it, no: r[0] + k + 1 }; })); }; });
 });
 $('launchSelBtn').addEventListener('click', function(){ launchItems(Object.keys(SEL)); });
