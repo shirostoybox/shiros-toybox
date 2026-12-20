@@ -1199,8 +1199,21 @@ var nn = prompt('角色名稱', c.name); if(!nn || !nn.trim() || nn.trim() === c
 c.name = nn.trim().slice(0, 40);
 try{ await saveBook(); renderBook(); }catch(e){ alert('儲存失敗：' + e.message); }
 }
+// 刪除角色標籤：這本圖鑑所有商品都拿掉這個角色（商品本身、愛心都不會動）
+async function deleteRoleTag(k, btn){
+if(!IS_OWNER) return;
+var r = (BOOK.roles || []).filter(function(x){ return x.k === k; })[0]; if(!r) return;
+var n = (BOOK.items || []).filter(function(it){ return (it.r || []).indexOf(k) !== -1; }).length;
+if(!confirm('刪除角色「' + r.name + '」？' + (n ? '\n有 ' + n + ' 款商品標了這個角色，會一起拿掉這個標籤。' : '') + '\n（商品和客人的愛心都不會被刪）')) return;
+var oldRoles = BOOK.roles.slice(), oldR = {};
+BOOK.items.forEach(function(it){ if(it.r && it.r.indexOf(k) !== -1){ oldR[it.id] = it.r.slice(); it.r = it.r.filter(function(x){ return x !== k; }); } });
+BOOK.roles = BOOK.roles.filter(function(x){ return x.k !== k; });
+if(ROLEF === k) ROLEF = '';
+try{ await saveBook(); var w = btn.closest('.rwrap'); if(w) w.remove(); toast('已刪除角色'); }
+catch(e){ BOOK.roles = oldRoles; BOOK.items.forEach(function(it){ if(oldR[it.id]) it.r = oldR[it.id]; }); alert('刪除失敗：' + e.message); }
+}
 function roleChecksHTML(sel){
-return '<div style="display:flex;flex-wrap:wrap;gap:8px;">' + (BOOK.roles || []).map(function(r){ return '<label style="display:flex;align-items:center;gap:6px;padding:7px 12px;border:1.5px solid var(--line);border-radius:999px;font-size:13.5px;font-weight:700;"><input type="checkbox" class="rck" value="' + esc(r.k) + '"' + (sel && sel.indexOf(r.k) !== -1 ? ' checked' : '') + '> ' + esc(r.name) + '</label>'; }).join('') + '</div>'
+return '<div style="display:flex;flex-wrap:wrap;gap:8px;">' + (BOOK.roles || []).map(function(r){ return '<span class="rwrap" style="display:inline-flex;align-items:center;gap:2px;"><label style="display:flex;align-items:center;gap:6px;padding:7px 12px;border:1.5px solid var(--line);border-radius:999px;font-size:13.5px;font-weight:700;"><input type="checkbox" class="rck" value="' + esc(r.k) + '"' + (sel && sel.indexOf(r.k) !== -1 ? ' checked' : '') + '> ' + esc(r.name) + '</label>' + (IS_OWNER ? '<button type="button" data-rdx="' + esc(r.k) + '" aria-label="刪除這個角色" style="border:0;background:none;color:#9CA3AF;font-size:16px;padding:6px 6px;line-height:1;">✕</button>' : '') + '</span>'; }).join('') + '</div>'
 + '<input class="t" id="rNew" placeholder="＋ 新角色（打名字，例如：露西）" style="margin-top:8px;">';
 }
 function readRoleChecks(){
@@ -1557,6 +1570,7 @@ function rankByKey(key){ return RANK.filter(function(x){ return x.bk.id + '/' + 
 // ---------- 點擊 ----------
 document.addEventListener('click', function(e){
 if(e.target.closest && e.target.closest('#aiPickAll')){ aiPickAll(); return; }
+var rdx = e.target.closest && e.target.closest('[data-rdx]'); if(rdx){ e.preventDefault(); deleteRoleTag(rdx.getAttribute('data-rdx'), rdx); return; }
 var t = e.target; if(!t || !t.closest) return;
 var b = t.closest('[data-book]'); if(b){ openBook(b.getAttribute('data-book')); return; }
 var rko = t.closest('[data-rko]'); if(rko){ RONLY = rko.getAttribute('data-rko'); renderRank(); return; }
