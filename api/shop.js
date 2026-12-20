@@ -79,9 +79,23 @@ async function getZones() {
     return map;
   } catch (e) { return null; }
 }
+// 🛍️ 商品清單先讀 Cloudflare（shop/products.json，不吃 Supabase 流量）；讀不到才照舊從 Supabase 讀
+async function getSnapshot() {
+  try {
+    const r = await fetch('https://shiro-img.odelia16209.workers.dev/shop/products.json?t=' + Date.now(), { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return d && Array.isArray(d.items) ? d : null;
+  } catch (e) { return null; }
+}
 async function listable() {
+  const snap = await getSnapshot();
   const [rows, zones] = await Promise.all([
-    getProducts('&is_hidden=not.is.true&is_private=not.is.true&stock_status=in.(in,preorder,live_limited)&order=listed_at.desc.nullslast'),
+    snap
+      ? Promise.resolve(snap.items
+          .filter((p) => !p.is_hidden && !p.is_private && ['in', 'preorder', 'live_limited'].includes(p.stock_status))
+          .sort((a, b) => (Date.parse(b.listed_at || 0) || 0) - (Date.parse(a.listed_at || 0) || 0)))
+      : getProducts('&is_hidden=not.is.true&is_private=not.is.true&stock_status=in.(in,preorder,live_limited)&order=listed_at.desc.nullslast'),
     getZones(),
   ]);
   const list = rows.filter(isPublic).filter((p) => stockText(p, zones).avail !== 'out_of_stock');
@@ -159,8 +173,10 @@ async function itemPage(req, res, host) {
   let zones = null;
   if (/^[A-Za-z0-9_\-]+$/.test(id)) {
     try {
-      const [rows, z] = await Promise.all([getProducts('&id=eq.' + encodeURIComponent(id)), getZones()]);
-      p = rows[0] || null; zones = z;
+      const [snap, z] = await Promise.all([getSnapshot(), getZones()]);
+      p = snap ? (snap.items.find((x) => x && x.id === id) || null) : null;
+      if (!p) { const rows = await getProducts('&id=eq.' + encodeURIComponent(id)); p = rows[0] || null; }
+      zones = z;
     } catch (e) { p = null; }
   }
   if (!isPublic(p)) {
