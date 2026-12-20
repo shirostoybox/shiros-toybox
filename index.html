@@ -1769,7 +1769,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261219-0230';
+var APP_VERSION = '20261220-1500';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -14300,7 +14300,7 @@ return (h >>> 0).toString(36).slice(0, 6);
 // 連結後面加「版本號」：商品名稱或照片一改，版本號就跟著變，LINE 會當成新網址重新抓預覽（不會顯示舊的名稱／圖片）
 function productShareVer(p, opt){
 var slot = (opt && p.optionPhotos && p.optionPhotos[opt]) || '';
-var str = String((p.isPrivate ? p.publicName : p.name) || '') + '|' + String(p.imageVersion || 0) + '|' + (opt || '') + ':' + slot, h = 0;
+var str = String((p.isPrivate ? p.publicName : p.name) || '') + '|' + String(p.imageVersion || 0) + '|' + (opt || '') + ':' + slot + '|w2', h = 0;   // |w2＝預覽圖改成橫圖白底後的新網址（LINE 會重抓預覽）
 for(var i=0;i<str.length;i++){ h = ((h << 5) - h + str.charCodeAt(i)) | 0; }
 return (h >>> 0).toString(36).slice(0, 6);
 }
