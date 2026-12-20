@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/og/:file",
+      "destination": "/api/p?og=:file"
+    },
+    {
       "source": "/g/:book/:ch",
       "destination": "/api/p?book=:book&ch=:ch"
     },
