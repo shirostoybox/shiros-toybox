@@ -503,7 +503,7 @@ $('view').innerHTML =
 + '<button type="button" class="btn btn--ghost btn--sm" id="selAllBtn">☑️ 全選這頁</button>'
 + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="recountBtn">🔄 重新計算愛心</button>' : '') + '</div>'
 + '<div id="itemList"></div>'
-+ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button><button type="button" class="btn btn--ghost btn--sm" id="hideSelBtn">🙈 隱藏／顯示</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="socSelBtn">📸 社群圖</button><button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
++ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button><button type="button" class="btn btn--ghost btn--sm" id="hideSelBtn">🙈 隱藏／顯示</button><button type="button" class="btn btn--ghost btn--sm" id="multSelBtn">✖️ 改倍數</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="socSelBtn">📸 社群圖</button><button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
 + (!IS_OWNER ? '' : '<div class="card"><h2>⚙️ 圖鑑設定</h2>'
 + '<label class="f">圖鑑名稱</label><input class="t" id="setTitle" value="' + esc(BOOK.title) + '">'
 + '<label class="f">🛍️ 上架到官網的哪個分類</label><input class="t" id="setShopCat" value="' + esc(BOOK.sc || '') + '" placeholder="' + esc(BOOK.title) + '">'
@@ -642,6 +642,7 @@ if($('addRoleBtn')) $('addRoleBtn').addEventListener('click', function(){ openMo
 $('roleSelBtn').addEventListener('click', roleSelected);
 $('moveSelBtn').addEventListener('click', moveSelected);
 $('hideSelBtn').addEventListener('click', hideSelected);
+if($('multSelBtn')) $('multSelBtn').addEventListener('click', multSelected);
 bindBookCommon();
 $('selDelBtn').addEventListener('click', deleteSelected);
 $('recountBtn').addEventListener('click', async function(){
@@ -1100,6 +1101,25 @@ its.forEach(function(it){ if(show) delete it.h; else it.h = 1; });
 try{ await saveBook(); }catch(e){ its.forEach(function(it){ if(show) it.h = 1; else delete it.h; }); alert('儲存失敗：' + e.message); return; }
 SEL = {}; renderItems();
 toast(show ? '👁 已顯示 ' + its.length + ' 款，客人看得到了' : '🙈 已隱藏 ' + its.length + ' 款，客人看不到');
+}
+// ✖️ 勾選的一起改倍數：台幣照「日幣 × 匯率 × 新倍數」重算（扭蛋照定價表，不受倍數影響，跳過）
+async function multSelected(){
+var its = BOOK.items.filter(function(it){ return SEL[it.id]; }); if(!its.length) return;
+var nor = its.filter(function(it){ return !isGacha(it); }), gac = its.length - nor.length;
+if(!nor.length){ alert('勾的都是扭蛋，扭蛋照定價表算，不用改倍數'); return; }
+var cur = itemMult(nor[0]), same = nor.every(function(it){ return itemMult(it) === cur; });
+var v = prompt('勾選的 ' + nor.length + ' 款要改成幾倍？' + (same ? '（現在都是 ×' + cur + '）' : '（現在倍數不一樣）') + (gac ? '\n扭蛋 ' + gac + ' 款照定價表，會跳過' : '') + '\n例如：1.25', same ? String(cur) : '');
+if(v === null) return;
+var m = Number(String(v).replace(/[^0-9.]/g, ''));
+if(!(m >= 0.5 && m <= 5)){ alert('倍數要在 0.5 到 5 之間，例如 1.25'); return; }
+var old = nor.map(function(it){ return { it: it, mult: it.mult, price: it.price }; }), noJpy = 0;
+nor.forEach(function(it){ it.mult = m; var p = calcPrice(it.jpy, itemRate(it), m); if(p) it.price = p; else noJpy++; });
+try{ await saveBook(); }
+catch(e){ old.forEach(function(o){ o.it.mult = o.mult; o.it.price = o.price; }); alert('儲存失敗：' + e.message); return; }
+var listed = nor.filter(function(it){ return it.listed || it.pid; }).length;
+SEL = {}; renderItems();
+toast('✖️ 已改成 ×' + m + '（' + nor.length + ' 款）');
+if(listed || noJpy) setTimeout(function(){ alert((listed ? '其中 ' + listed + ' 款已經上架到官網：官網那邊的價格不會跟著變，要到官網商品裡自己改。' : '') + (noJpy ? (listed ? '\n' : '') + noJpy + ' 款沒填日幣，台幣沒辦法算，請點 ✏️ 補日幣。' : '')); }, 300);
 }
 async function deleteSelected(){
 var ids = Object.keys(SEL); if(!ids.length) return;
