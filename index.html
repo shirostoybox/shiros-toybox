@@ -1779,7 +1779,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261221-0125';
+var APP_VERSION = '20261222-1930';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -1788,7 +1788,22 @@ var MEMBER_API_URL = SUPABASE_URL + '/functions/v1/member-api';
 /* ===================================================================== */
 var supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 var currentUser = { uid:null, displayName:'', pictureUrl:'', nickname:'', idToken:null };
+// 省流量：後台好幾個畫面都會要「全部商品清單」，60 秒內重複要就用剛剛那份；你改了任何東西就馬上丟掉重拿
+var ADMIN_LP_CACHE = {};
+var ADMIN_READ_ONLY = /^admin-(list|get|check|catalog-views|catalog-hearts|char-stats|char-buyers|ai-|tw-price|price|search|stats|report|export|view)/;
 async function callMemberApi(action, extra){
+if(action === 'admin-list-products' && !(extra && extra.__nc)){
+var ck = JSON.stringify(extra || {}), hit = ADMIN_LP_CACHE[ck];
+if(hit && Date.now() - hit.t < 60000) return hit.p;
+var pr = callMemberApi(action, Object.assign({}, extra || {}, { __nc: 1 }));
+ADMIN_LP_CACHE[ck] = { t: Date.now(), p: pr };
+pr.catch(function(){ if(ADMIN_LP_CACHE[ck] && ADMIN_LP_CACHE[ck].p === pr) delete ADMIN_LP_CACHE[ck]; });
+return pr;
+}
+if(/^admin-/.test(action) && !ADMIN_READ_ONLY.test(action)){
+ADMIN_LP_CACHE = {};
+if(typeof ADMIN_OG_STATE !== 'undefined' && ADMIN_OG_FULL_ACTIONS.test(action)) ADMIN_OG_STATE.needFull = true;
+}
 var payload = Object.assign({ action:action, idToken:currentUser.idToken }, extra || {});
 // 45 秒沒回應就停止，顯示錯誤（不會一直卡在「讀取中」）；AI 辨識、比價要等 Google，給到 110 秒
 var waitMs = /^admin-ai-|^admin-tw-price|^admin-price/.test(action) ? 110000 : 45000;
@@ -2101,6 +2116,49 @@ return (d && Array.isArray(d.items) && d.v) ? d : null;
 }catch(e){ return null; }
 finally{ if(timer) clearTimeout(timer); }
 }
+var ADMIN_CLOSED_CACHE = null;   // { key: 已關閉專區編號, rows: 那些專區的商品 }
+async function adminProductsFromSnapshot(cols){
+var snap = await fetchShopSnapshot();
+if(!snap) return null;
+SHOP_SNAP_V = snap.v || '';
+if(SHOP_PV && SHOP_SNAP_V !== SHOP_PV) refreshShopSnapshotLater();
+// 1) Cloudflare 那份之後改過的商品（含被隱藏的，用來拿掉）：往前多看 2 分鐘
+var since = new Date((Date.parse(snap.v) || Date.now()) - 120000).toISOString();
+var chCols = cols + (/(^|,)is_hidden(,|$)/.test(cols) ? '' : ',is_hidden') + (/(^|,)updated_at(,|$)/.test(cols) ? '' : ',updated_at');
+var ch = await supabaseClient.from('products').select(chCols).gt('updated_at', since).limit(1000);
+if(ch.error) throw ch.error;
+if(ch.data && ch.data.length >= 1000) return null;   // 改太多（很久沒人更新清單）就照原本讀
+// 2) 已關閉專區的商品：同一次打開只拿一次（專區有開關變動才重拿）
+var closed = LIVE_ZONES.filter(function(z){ return z && z.id && !z.is_open; }).map(function(z){ return String(z.id); }).sort();
+var key = closed.join(',');
+if(!ADMIN_CLOSED_CACHE || ADMIN_CLOSED_CACHE.key !== key){
+var rows = [];
+if(closed.length){
+for(var from = 0; from < 50000; from += 1000){
+var r = await supabaseClient.from('products').select(cols).not('is_hidden', 'is', true).in('live_zone_id', closed).order('id', { ascending:true }).range(from, from + 999);
+if(r.error) throw r.error;
+rows = rows.concat(r.data || []);
+if(!r.data || r.data.length < 1000) break;
+}
+}
+ADMIN_CLOSED_CACHE = { key: key, rows: rows };
+}
+var map = {}, order = [];
+function put(p){ if(!p || !p.id) return; if(!(p.id in map)) order.push(p.id); map[p.id] = p; }
+snap.items.forEach(put);
+ADMIN_CLOSED_CACHE.rows.forEach(put);
+(ch.data || []).forEach(function(p){ if(p.is_hidden){ delete map[p.id]; } else put(p); });
+// 已關閉專區的商品有改過：記住的那份也一起更新（不然之後會看到舊的）
+var closedSet = {}; closed.forEach(function(id){ closedSet[id] = 1; });
+(ch.data || []).forEach(function(p){
+var rows = ADMIN_CLOSED_CACHE.rows.filter(function(x){ return x.id !== p.id; });
+if(!p.is_hidden && p.live_zone_id && closedSet[String(p.live_zone_id)]) rows.push(p);
+ADMIN_CLOSED_CACHE.rows = rows;
+});
+var out = order.filter(function(id){ return id in map; }).map(function(id){ return map[id]; });
+out.sort(function(a, b){ return (b.featured ? 1 : 0) - (a.featured ? 1 : 0); });
+return { data: out };
+}
 // 清單比較舊：請系統更新，更新好再讀一次、重畫畫面（客人先看到舊的，1～2 秒後自動變新的）
 function refreshShopSnapshotLater(){
 if(SHOP_REFRESHING) return;
@@ -2136,6 +2194,10 @@ if(SHOP_PV && SHOP_SNAP_V !== SHOP_PV) refreshShopSnapshotLater();
 }else{
 refreshShopSnapshotLater();   // Cloudflare 還沒有清單（第一次）→ 請系統做一份，這次先照舊讀
 }
+}
+// 🛍️ 老闆／小幫手：也先讀 Cloudflare 那份，再跟 Supabase 只拿「那份之後改過的商品」＋已關閉專區的商品（同一次打開只拿一次）
+if(!res && isAdminHint()){
+try{ res = await adminProductsFromSnapshot(PRODUCT_COLS); }catch(e){ console.warn('後台省流量讀法失敗，改用原本讀法：', e && e.message); res = null; }
 }
 if(!res){
 res = await prodQuery(PRODUCT_COLS);
@@ -2675,7 +2737,21 @@ return c;
 var ADMIN_ORDERS_KEEP_DAYS = 30;
 var ADMIN_ORDERS_ALL = false;
 var ADMIN_ORDERS_HIDDEN = 0;
+var ADMIN_OG_STATE = { at:'', mode:'', fullAt:0, needFull:true, seq:0, applied:0 };
+// 這些後台動作會改到「訂單以外、但喊單管理畫面會用到」的資料（客人限制、會員、專區、結單設定…），做完喊單管理要整份重拿；
+// 改訂單／結單的動作不用（資料庫會記下是哪位客人，下次只重拿那位）
+var ADMIN_OG_FULL_ACTIONS = /^admin-(restrict-customer|unrestrict-customer|verify-member|update-member-balance|set-free-shipping|set-friend|set-no-deposit|set-deposit-receiver|set-pay-method|set-settlement-receiver|create-live-zone|update-live-zone|delete-live-zone|set-zone-merge|update-site-setting|set-staff|move-product-area|set-product-zone)$/;
 function adminOrdersHiddenHTML(){
+return '<div style="display:flex;justify-content:flex-end;margin:0 0 8px;"><button type="button" data-ordersfull="1" style="border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700;font-family:var(--font-body);color:var(--muted);">🔄 完整重新整理</button></div>' + adminOrdersHiddenHTML0();
+}
+document.addEventListener('click', function(e){
+var b = e.target && e.target.closest ? e.target.closest('[data-ordersfull]') : null;
+if(!b) return;
+ADMIN_OG_STATE.needFull = true;
+b.disabled = true; b.textContent = '讀取中…';
+loadAdminGroups();
+});
+function adminOrdersHiddenHTML0(){
 if(ADMIN_ORDERS_ALL) return '<div style="margin:0 0 12px;padding:9px 12px;border-radius:12px;background:#F1F5F9;font-size:12.5px;line-height:1.6;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>📂 目前顯示全部訂單（含 '+ADMIN_ORDERS_KEEP_DAYS+' 天前已完成的）</span><button type="button" data-ordersall="0" style="flex:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700;font-family:var(--font-body);">只看近期</button></div>';
 if(!ADMIN_ORDERS_HIDDEN) return '';
 return '<div style="margin:0 0 12px;padding:9px 12px;border-radius:12px;background:#F1F5F9;font-size:12.5px;line-height:1.6;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>已收起 '+ADMIN_ORDERS_HIDDEN+' 筆 '+ADMIN_ORDERS_KEEP_DAYS+' 天前已完成的舊單（省流量）</span><button type="button" data-ordersall="1" style="flex:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700;font-family:var(--font-body);">📂 顯示全部</button></div>';
@@ -2691,9 +2767,31 @@ async function loadAdminGroups(){
 var listEl = document.getElementById('adminTabContent');
 var data;
 try{
-var lrs = await Promise.all([ callMemberApi('admin-list-order-groups', ADMIN_ORDERS_ALL ? {} : { recent: true, keepDays: ADMIN_ORDERS_KEEP_DAYS }), callMemberApi('get-site-settings').catch(function(){ return null; }) ]);
+var ogArgs = ADMIN_ORDERS_ALL ? {} : { recent: true, keepDays: ADMIN_ORDERS_KEEP_DAYS };
+var ogMode = ADMIN_ORDERS_ALL ? 'all' : 'recent' + ADMIN_ORDERS_KEEP_DAYS;
+var og = ADMIN_OG_STATE;
+// 📉 省流量：網站開著、30 分鐘內拿過完整的一份，而且這之間只有改訂單 → 只拿有變動的客人
+var ogDelta = !!(og.at && og.mode === ogMode && !og.needFull && Date.now() - og.fullAt < 30 * 60000 && adminGroupsCache && adminGroupsCache.length);
+if(ogDelta) ogArgs.since = og.at;
+var ogSeq = ++og.seq;
+var lrs = await Promise.all([ callMemberApi('admin-list-order-groups', ogArgs), callMemberApi('get-site-settings').catch(function(){ return null; }) ]);
 data = lrs[0];
+// 連按好幾個動作時，比較晚送出的那次才算數（避免舊的結果蓋掉新的）
+if(ogSeq < og.applied) return;
+og.applied = ogSeq;
+if(data && data.delta){
+// 有變動的客人：整組換成新的；變動後沒有任何單的客人：拿掉
+var touched = {}; (data.touched || []).forEach(function(u){ touched[String(u)] = 1; });
+var fresh = {}; (data.groups || []).forEach(function(g){ fresh[String(g.lineUid)] = g; });
+var merged = [];
+adminGroupsCache.forEach(function(g){ var k = String(g.lineUid); if(!touched[k]) merged.push(g); else if(fresh[k]){ merged.push(fresh[k]); delete fresh[k]; } });
+Object.keys(fresh).forEach(function(k){ merged.push(fresh[k]); });
+data.groups = merged;
+}else{
+og.fullAt = Date.now();
 ADMIN_ORDERS_HIDDEN = data.recent ? ((data.hiddenSettlements || 0) + (data.hiddenCancelled || 0)) : 0;
+}
+og.at = data.at || ''; og.mode = ogMode; og.needFull = false;
 if(lrs[1] && lrs[1].settings){ siteSettings.inventory = lrs[1].settings.inventory; siteSettings.order_photos = lrs[1].settings.order_photos; }
 invReload(); opReloadMap();
 if(data.zones) LIVE_ZONES = data.zones;
@@ -3913,6 +4011,7 @@ if(!silent) el.innerHTML = '<p style="font-size:14px;color:var(--muted);">讀取
 try{
 var rs = await Promise.all([ callMemberApi('admin-list-order-groups'), callMemberApi('get-site-settings').catch(function(){ return null; }), callMemberApi('admin-list-products').catch(function(){ return null; }) ]);
 adminGroupsCache = rs[0].groups || [];
+ADMIN_OG_STATE.needFull = true;   // 庫存頁拿的是全部歷史訂單，喊單管理下次要整份重拿（範圍不一樣）
 if(rs[2] && rs[2].products) adminProductsCache = rs[2].products; rememberPhotoSlots(adminProductsCache);
 if(rs[1] && rs[1].settings){ siteSettings.inventory = rs[1].settings.inventory; siteSettings.order_photos = rs[1].settings.order_photos; }
 invReload(); opReloadMap();
