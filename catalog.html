@@ -202,7 +202,7 @@ function roleName(k){ var c = (BOOK.roles || []).filter(function(x){ return x.k 
 function hasRole(it, k){ return !k || (Array.isArray(it.r) && it.r.indexOf(k) !== -1); }
 function charName(k){ var c = (BOOK.chars || []).filter(function(x){ return x.k === k; })[0]; return c ? c.name : ''; }
 // 客人頁不顯示價格（日幣、台幣都不顯示）
-function priceHTML(it){ return ''; }
+function priceHTML(it){ return it && it.lp ? '<span class="jp" style="color:#92400E;font-weight:700;">💴 現場定價・價格以現場為準</span>' : ''; }
 async function getJson(path){
 var r = await fetch(CDN + path, { cache:'no-store' });
 if(!r.ok) throw new Error('HTTP ' + r.status);
