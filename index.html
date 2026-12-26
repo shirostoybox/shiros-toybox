@@ -1393,6 +1393,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <button class="shell-option active" type="button" data-shell="no">不留蛋殼</button>
 <button class="shell-option" type="button" data-shell="yes">留蛋殼 +NT$10</button>
 </div>
+<div id="orderModalLive" style="display:none;"></div>
 <div class="qty-row">
 <button id="qtyMinus">−</button>
 <span id="qtyValue">1</span>
@@ -1779,7 +1780,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261222-1930';
+var APP_VERSION = '20261226-1500';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -1940,7 +1941,27 @@ return { min: Math.min.apply(null, list), max: Math.max.apply(null, list) };
 function productPriceText(p){
 if(p && p.isPrivate && !p.privateAccess) return '私訊詢問';
 var r = productPriceRange(p);
-return r.min === r.max ? 'NT$' + r.min : 'NT$' + r.min + ' 起';
+return (p && p.livePrice ? '預估 ' : '') + (r.min === r.max ? 'NT$' + r.min : 'NT$' + r.min + ' 起');
+}
+// ---------- 💴 現場定價（二手／現場挖寶／駿河屋）：價格是預估，客人喊單先選「最高能接受多少」 ----------
+// 級距照預估價自動放大（跟後端 member-api 的 liveCapSteps 一樣，要改兩邊一起改）
+function liveCapSteps(price){
+var p = Number(price) || 0;
+if(p >= 3000) return [500, 1000, 1500];
+if(p >= 1000) return [200, 400, 600];
+return [100, 200, 300];
+}
+// 這筆喊單的現場定價說明（客人「我的喊單」用）
+function liveOrderHTML(o){
+if(!o) return '';
+if(o.cap_skipped) return '<p class="my-row-dep" style="background:#F3F4F6;color:#4B5563;">💴 現場價格 NT$'+fmtNum(o.price)+'，超過你設的上限 NT$'+fmtNum(o.price_cap)+'，這次沒有買，不用付錢。</p>';
+if(!o.live_price) return '';
+var est = Number(o.est_price) || 0, cap = (o.price_cap == null) ? '多少都買' : '上限 NT$'+fmtNum(o.price_cap);
+if(o.status === '已確認' && est && Number(o.price) !== est){
+return '<p class="my-row-dep is-paid">💴 預估 <s>NT$'+fmtNum(est)+'</s> → 現場 NT$'+fmtNum(o.price)+(Number(o.price) < est ? '（比預估便宜）' : '（在你的'+cap+'內）')+'</p>';
+}
+if(o.status === '待確認') return '<p class="my-row-dep">💴 現場定價：預估 NT$'+fmtNum(est || o.price)+'・你選的'+cap+'<br><span style="font-weight:500;">買到後會改成現場實際價格；超過上限就不買</span></p>';
+return '';
 }
 var PRODUCTS = [];
 // 商品照片網址：檔名不變（{id}.jpg），所以換照片後手機和CDN會一直拿舊的快取。
@@ -2173,7 +2194,7 @@ return loadProducts().then(function(){ try{ renderCategoryNav(); renderHome(); r
 async function loadProducts(){
 // 省流量＋安全：客人只下載「沒隱藏」的商品，而且只拿畫面用得到的欄位
 // （不會下載客訂商品的真實名稱、指定客人等內部資料）。萬一欄位名稱對不上，自動退回舊的讀法，不會讀不到商品。
-var PRODUCT_COLS = 'id,name,sub,cat,cat_label,also_cats,price,price_was,show_price_drop,stock_status,qty,spin,featured,live_zone_id,is_luxury,image_version,options,option_label,options2,option2_label,option_prices,option_photos,option_swap,pick_off,locked_options,is_addon,is_custom,is_hidden,is_private,listed_at,created_at,no_reward,buy_store,photo_slots';
+var PRODUCT_COLS = 'id,name,sub,cat,cat_label,also_cats,price,price_was,show_price_drop,stock_status,qty,spin,featured,live_zone_id,is_luxury,image_version,options,option_label,options2,option2_label,option_prices,option_photos,option_swap,pick_off,locked_options,is_addon,is_custom,is_hidden,is_private,listed_at,created_at,no_reward,buy_store,photo_slots,live_price';
 // 已關閉的限時連線專區，商品客人不用再下載（後台管理員照舊全部載入）。專區先讀，才知道哪些關了。
 await loadLiveZones();
 var closedZoneIds = isAdminHint() ? [] : LIVE_ZONES.filter(function(z){ return z && z.id && !z.is_open; }).map(function(z){ return String(z.id); });
@@ -2209,7 +2230,7 @@ if(res.error){ showError('商品讀取失敗：' + res.error.message); return; }
 LAST_PRODUCTS_LOAD = Date.now();
 // 隱藏中的商品客人看不到（只在後台顯示）
 PRODUCTS = res.data.filter(function(p){ return !p.is_hidden; }).map(function(p){
-return { id:p.id, name:p.name, sub:p.sub, cat:p.cat, catLabel:p.cat_label, alsoCats:parseAlsoCats(p.also_cats, p.cat), price:p.price, priceWas:Number(p.price_was) || 0, priceDrop:!!p.show_price_drop, stock:p.stock_status, qty:p.qty, spin:p.spin, featured:p.featured, liveZoneId:p.live_zone_id || null, isLuxury:!!p.is_luxury, imageVersion:p.image_version || 0, options:parseOptionList(p.options), optionLabel:p.option_label || '', options2:parseOptionList(p.options2), optionLabel2:p.option2_label || '', optionPrices:parseOptionPrices(p.option_prices, parseOptionList(p.options)), optionPhotos:parseOptionPhotos(p.option_photos), optionSwap:!!p.option_swap, pickOff:!!(p.pick_off && p.cat === 'gacha'), lockedOptions:Array.isArray(p.locked_options) ? p.locked_options.map(String) : [], createdAt:p.listed_at || p.created_at || '', buyStore:p.buy_store || '', noReward:!!p.no_reward, isAddon:!!p.is_addon, isPrivate:!!p.is_private, isCustom:!!(p.is_custom || p.is_private), publicName:p.name, privateAccess:false };
+return { id:p.id, name:p.name, sub:p.sub, cat:p.cat, catLabel:p.cat_label, alsoCats:parseAlsoCats(p.also_cats, p.cat), price:p.price, priceWas:Number(p.price_was) || 0, priceDrop:!!p.show_price_drop, stock:p.stock_status, qty:p.qty, spin:p.spin, featured:p.featured, liveZoneId:p.live_zone_id || null, isLuxury:!!p.is_luxury, imageVersion:p.image_version || 0, options:parseOptionList(p.options), optionLabel:p.option_label || '', options2:parseOptionList(p.options2), optionLabel2:p.option2_label || '', optionPrices:parseOptionPrices(p.option_prices, parseOptionList(p.options)), optionPhotos:parseOptionPhotos(p.option_photos), optionSwap:!!p.option_swap, pickOff:!!(p.pick_off && p.cat === 'gacha'), lockedOptions:Array.isArray(p.locked_options) ? p.locked_options.map(String) : [], createdAt:p.listed_at || p.created_at || '', buyStore:p.buy_store || '', noReward:!!p.no_reward, isAddon:!!p.is_addon, livePrice:!!p.live_price, isPrivate:!!p.is_private, isCustom:!!(p.is_custom || p.is_private), publicName:p.name, privateAccess:false };
 });
 rememberImageVersions(PRODUCTS);
 PRIVATE_IDS = {};
@@ -4140,6 +4161,7 @@ actions += orderMoveZoneBtnHTML(o, 'adm-p-btn is-move');
 actions += '<button type="button" class="admin-cancel-btn adm-p-btn is-x" data-order-id="'+o.id+'">缺貨</button>';
 var swapped = o.orig_variant && /(^|・)沒貨改/.test(String(o.orig_variant));
 var rand = o.orig_variant ? (swapped ? '<span class="adm-p-st is-swap">🔁已改「'+escHtml(String(o.orig_variant).split('・').map(function(x){ return x.trim(); }).filter(function(x){ return /^沒貨改/.test(x); })[0].slice(3))+'」</span>' : '<span class="adm-p-st is-rand">🔄已改隨機</span>') : '';
+if(o.live_price) rand += '<span class="adm-p-st is-swap">💴 '+(o.price_cap == null ? '多少都買' : '上限 NT$'+fmtNum(o.price_cap))+'</span>';
 var swSeg = o.orig_variant ? '' : swapSegOf(o.variant);
 if(swSeg) rand += swSeg === '沒貨不用' ? '<span class="adm-p-st is-swapno">沒貨→取消</span>' : '<span class="adm-p-st is-swap">沒貨→改'+escHtml(swSeg.slice(3))+'</span>';
 return '<div class="adm-p-row">'
@@ -4249,16 +4271,16 @@ var aqty = 0, asell = 0;
 aos.forEach(function(o){ aqty += Number(o.quantity || 1); asell += Number(o.price || 0) * Number(o.quantity || 1); });
 var a0 = aos[0] || {};
 var aNote = aos.map(function(o){ var r = INV_ALLOC && INV_ALLOC.order[o.id]; return r ? (o._nick + '：' + (r.units.length ? invUnitsText(r.units) : '⚠️庫存不夠') + (r.short > 0 && r.units.length ? '（還差'+r.short+'）' : '')) : ''; }).filter(Boolean).join('\n');
-var ac = await openCostModal({ isLive: !!a0.is_live_limited, invNote: aNote ? '📦 確認後輪到：\n' + aNote : invNoteText(a0), productId: a0.product_id, name: (a0.product_name || '') + '（一次確認 '+ids.length+' 筆）', variant: a0.variant, qty: aqty, sell: asell });
+var ac = await openCostModal({ liveOrders: aos.filter(function(o){ return o.live_price; }), isLive: !!a0.is_live_limited, invNote: aNote ? '📦 確認後輪到：\n' + aNote : invNoteText(a0), productId: a0.product_id, name: (a0.product_name || '') + '（一次確認 '+ids.length+' 筆）', variant: a0.variant, qty: aqty, sell: asell });
 if(!ac) return;
 this.disabled = true; this.textContent = '確認中...';
-var fail = 0;
+var fail = 0, capN = 0;
 var okList = [];
 for(var k=0;k<ids.length;k++){
-try{ await callMemberApi('admin-confirm-order', Object.assign({ orderId: ids[k] }, costPayload(ac))); invMarkConfirmed(ids[k]); okList.push([findAdminOrder(ids[k]), Number((findAdminOrder(ids[k]) || {}).quantity || 1)]); }catch(e){ fail++; }
+try{ var cr2 = await callMemberApi('admin-confirm-order', Object.assign({ orderId: ids[k] }, costPayload(ac))); if(cr2 && cr2.capSkipped){ capN++; continue; } invMarkConfirmed(ids[k]); okList.push([findAdminOrder(ids[k]), Number((findAdminOrder(ids[k]) || {}).quantity || 1)]); }catch(e){ fail++; }
 }
 var autoN = invAutoStock(okList);
-showToast((fail ? '完成，有 '+fail+' 筆失敗' : '已確認 '+ids.length+' 筆') + (autoN ? '，自動入庫 '+autoN+' 個' : ''));
+showToast((fail ? '完成，有 '+fail+' 筆失敗' : '已確認 '+(ids.length - capN)+' 筆') + (capN ? '・'+capN+' 筆超過上限自動沒買' : '') + (autoN ? '，自動入庫 '+autoN+' 個' : ''));
 await loadAdminGroups();
 });
 }
@@ -4596,7 +4618,7 @@ var refundHtml = paid > 0
 : '<p style="margin:6px 0 0;font-size:12.5px;font-weight:700;color:#166534;">✓ 已退款 NT$'+paid+'（'+formatDate(o.refunded_at)+'）</p><button type="button" class="admin-refund-undo" data-order-id="'+o.id+'" style="background:none;border:none;color:var(--muted);font-size:12px;text-decoration:underline;padding:4px 0;">按錯了，改回待退款</button>')
 : '';
 return '<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px;'+(needRefund ? '' : 'opacity:.55;')+'">'
-+ '<div class="order-top"><span class="order-no">#'+o.order_no+'</span><span class="order-status">'+o.status+'</span></div>'
++ '<div class="order-top"><span class="order-no">#'+o.order_no+'</span><span class="order-status">'+(o.cap_skipped ? '💴 超過上限・沒買（現場 NT$'+fmtNum(o.price)+'／上限 NT$'+fmtNum(o.price_cap)+'）' : o.status)+'</span></div>'
 + '<div class="order-body"><p class="order-product">'+o.product_name+'<span class="sub">'+(o.variant||'')+' ×'+o.quantity+'</span></p>'
 + '<span class="order-price">'+(total ? 'NT$'+total : '—')+'</span></div>'
 + '<p class="order-time">喊單 '+formatDate(o.created_at)+'</p>'
@@ -5369,6 +5391,16 @@ var ks = Object.keys(oj).filter(function(k){ return Number(oj[k]) > 0; });
 return ks.length ? Number(oj[ks[0]]) : 0;
 }
 function costUnitTwd(jpy, rate){ return Math.round((Number(jpy) || 0) * (Number(rate) || 0)); }
+// 💴 現場定價：實際日幣 → 這筆售價（跟後端 livePriceFromJpy 一樣：上架時的匯率×倍數 → 預估價等比例 → 0.21×1.3）
+function liveSellPrice(info, o, jpy){
+var rate = info ? Number(info.fxRate) : 0, mult = info ? Number(info.multiplier) : 0;
+if(rate > 0 && mult > 0) return Math.round(jpy * rate * mult);
+var estJpy = costJpyGuess(info && !(Number(info.lastCostJpy) > 0 && !(Number(info.jpyPrice) > 0)) ? info : null, o && o.variant);
+var old = o ? Number(o.price) || 0 : 0;
+if(estJpy > 0 && old > 0) return Math.round(old * jpy / estJpy);
+return Math.round(jpy * 0.21 * 1.3);
+}
+function o0v(list){ return list && list[0] ? list[0] : null; }
 function costChipHTML(o){
 var has = o.cost_jpy != null && o.cost_jpy !== '';
 return '<button type="button" class="adm-p-cost'+(has ? '' : ' is-todo')+'" data-cost-oid="'+o.id+'">'
@@ -5436,7 +5468,19 @@ var jIn = box.querySelector('#cmJpy'), dIn = box.querySelector('#cmDate'), rIn =
 function recalc(){
 var j = Number(jIn.value) || 0, r = Number(rIn.value) || 0, ok = j > 0 && r > 0;
 var cost = costUnitTwd(j, r) * qty, sell = Number(opts.sell) || 0;
-box.querySelector('#cmSum').innerHTML = '<div class="pf-line"><span>賣給客人</span><span>'+pfMoney(sell)+'</span></div>'
+// 💴 現場定價：填的日幣＝這筆的售價，先算給你看誰在上限內、誰會自動沒買
+var liveHtml = '';
+var lo = (opts.liveOrders || []).filter(function(o){ return o && o.live_price; });
+if(lo.length && j > 0){
+var buyQty = 0; sell = 0;
+liveHtml = '<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:12.5px;"><b style="color:#92400E;">💴 現場定價：¥'+fmtNum(j)+' → 售價 NT$'+fmtNum(liveSellPrice(info, o0v(lo), j))+'</b>'
++ lo.map(function(o){ var np = liveSellPrice(info, o, j), over = o.price_cap != null && np > Number(o.price_cap), q2 = Number(o.quantity || 1);
+if(!over){ buyQty += q2; sell += np * q2; }
+return '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px;"><span>'+escHtml(o.nickname || '')+'（'+(o.price_cap == null ? '多少都買' : '上限 '+fmtNum(o.price_cap))+'）×'+q2+'</span><span style="font-weight:800;color:'+(over ? '#6B7280' : '#1E7A4C')+';">'+(over ? '超過，自動沒買' : '確認 NT$'+fmtNum(np))+'</span></div>'; }).join('')
++ '</div>';
+cost = costUnitTwd(j, r) * buyQty;
+}
+box.querySelector('#cmSum').innerHTML = liveHtml + '<div class="pf-line"><span>賣給客人</span><span>'+pfMoney(sell)+'</span></div>'
 + '<div class="pf-line"><span>成本 '+(ok ? '¥'+fmtNum(j)+' × '+r+(qty > 1 ? ' × '+qty : '') : '')+'</span><span>'+(ok ? pfMoney(cost) : '—')+'</span></div>'
 + '<div class="pf-line pf-total"><span>這筆賺</span><span style="color:'+(sell - cost < 0 ? '#C8321C' : '#1E7A4C')+';">'+(ok ? pfMoney(sell - cost) : '—')+'</span></div>';
 }
@@ -5526,7 +5570,7 @@ return;
 payload.depositLater = true;
 }
 var uc0 = (function(){ var r = o && INV_ALLOC && INV_ALLOC.order[o.id]; var u = r && r.units && r.units.filter(function(x){ return x.c && Number(x.c.j) > 0; })[0]; return u ? u.c : null; })();
-var c = await openCostModal({ isLive: o ? !!o.is_live_limited : undefined, invNote: invNoteText(o) + (uc0 ? '\n💴 這顆記庫存時填的實際買入成本：¥'+uc0.j+'（'+uc0.d+'）' : ''), productId: o ? o.product_id : '', name: o ? o.product_name : '', variant: o ? o.variant : '', qty: o ? o.quantity : 1, sell: o ? Number(o.price || 0) * Number(o.quantity || 1) : 0,
+var c = await openCostModal({ liveOrders: (o && o.live_price) ? [o] : null, isLive: o ? !!o.is_live_limited : undefined, invNote: invNoteText(o) + (uc0 ? '\n💴 這顆記庫存時填的實際買入成本：¥'+uc0.j+'（'+uc0.d+'）' : ''), productId: o ? o.product_id : '', name: o ? o.product_name : '', variant: o ? o.variant : '', qty: o ? o.quantity : 1, sell: o ? Number(o.price || 0) * Number(o.quantity || 1) : 0,
 initial: uc0 ? { jpy: uc0.j, date: uc0.d, rate: uc0.r, by: uc0.b, pay: uc0.pm } : undefined });
 if(!c) return;
 Object.assign(payload, costPayload(c));
@@ -5537,10 +5581,15 @@ if(dw) payload.depositReceivedBy = dw;
 }
 btn.disabled = true; btn.textContent = '確認中...';
 try{
-await callMemberApi('admin-confirm-order', payload);
+var cr = await callMemberApi('admin-confirm-order', payload);
+if(cr && cr.capSkipped){
+showToast('💴 現場 NT$'+fmtNum(cr.newPrice)+' 超過客人上限 NT$'+fmtNum(cr.cap)+'，已自動標成「超過上限・沒買」');
+await loadAdminGroups();
+return;
+}
 invMarkConfirmed(payload.orderId);
 var autoN1 = invAutoStock([[o, Number((o || {}).quantity || 1)]]);
-showToast((c === 'skip' ? '已確認（成本之後補）' : '已確認＋記成本') + (autoN1 ? '，自動入庫 '+autoN1+' 個' : ''));
+showToast((c === 'skip' ? '已確認（成本之後補）' : '已確認＋記成本') + (cr && cr.newPrice != null ? '・售價改成 NT$'+fmtNum(cr.newPrice) : '') + (autoN1 ? '，自動入庫 '+autoN1+' 個' : ''));
 await loadAdminGroups();
 }catch(e){
 alert('確認失敗：' + e.message);
@@ -7403,7 +7452,7 @@ return '<div class="pf-rcv'+(r.who ? '' : ' is-todo')+'"><div class="pf-rcv-main
 }
 function pfOrderLineHTML(o){
 var q = Number(o.quantity) || 1;
-var head = '<span class="pf-o-who">'+escHtml(o._nick || '')+(o.variant ? '・'+escHtml(o.variant) : '')+' ×'+q+(o._open ? ' <span class="pf-prog">進行中</span>' : '')+'</span>';
+var head = '<span class="pf-o-who">'+escHtml(o.nickname || '')+(o.variant ? '・'+escHtml(o.variant) : '')+' ×'+q+(o._open ? ' <span class="pf-prog">進行中</span>' : '')+'</span>';
 if(pfOrderHasCost(o)){
 var u = costUnitTwd(o.cost_jpy, o.cost_rate);
 var pmv = pfPayOf(o);
@@ -9151,6 +9200,8 @@ out.adminNote = importAdminNote(it);
 out.category = String(it.category || '').trim() || '日本選物';
 out.buyStore = String(it.buyStore || '').trim().slice(0, 20);
 out.luxury = !!it.luxury;
+// 💴 現場定價：匯入檔有寫 livePrice，或名稱有【現場挖寶】、在哪買是駿河屋 → 自動打開
+out.livePrice = (it.livePrice === undefined || it.livePrice === null) ? (/現場挖寶/.test(out.name) || /駿河屋/.test(out.buyStore)) : !!it.livePrice;
 out.options = toOptArr(it.options);
 out.optionLabel = out.options.length ? (String(it.optionLabel || '').trim() || '款式') : '';
 out.options2 = toOptArr(it.options2);
@@ -9265,7 +9316,7 @@ return '<div class="imp-row'+(x.sel ? '' : ' is-off')+'" data-i="'+i+'">'
 ? '<small>🖼️ 只補照片'+(x.product ? '・要補 '+x.adds.length+' 張' : '')+'</small>'
 + (x.adds.length ? '<small>'+escHtml(x.adds.map(function(a){ return a.opt || a.label; }).join('、'))+'</small>' : '')
 : x.general
-? '<small>🛍️ '+escHtml(x.category)+(x.luxury ? '・🏷️ 特選商品' : '')+(x.buyStore ? '・📍 '+escHtml(x.buyStore)+'（只有後台看得到）' : '')+'</small>'
+? '<small>🛍️ '+escHtml(x.category)+(x.luxury ? '・🏷️ 特選商品' : '')+(x.livePrice ? '・💴 現場定價' : '')+(x.buyStore ? '・📍 '+escHtml(x.buyStore)+'（只有後台看得到）' : '')+'</small>'
 + '<small>日幣原價 '+(x.jpy ? '¥'+fmtNum(x.jpy)+(x.tax ? '（'+escHtml(x.tax)+'）' : '') : '？')+' → '+(x.base ? 'NT$'+x.base : '<b style="color:#B26A00;">台幣之後手動填（會先隱藏）</b>')+'</small>'
 + (x.options.length ? '<small>'+escHtml(x.optionLabel)+'：'+x.options.map(function(o){ return escHtml(o)+(x.optionJpy[o] ? ' ¥'+fmtNum(x.optionJpy[o])+(x.optionPrices[o] ? '→NT$'+x.optionPrices[o] : '') : ''); }).join('、')+'</small>' : '')
 + (x.fx ? '<small>（匯率 '+x.fx.rate+' × 倍數 '+x.fx.mult+' 自動換算）</small>' : '')
@@ -9469,7 +9520,7 @@ optionLabel: x.optionLabel, options: x.options.join(', '),
 optionLabel2: x.optionLabel2, options2: x.options2.join(', '),
 optionPrices: Object.keys(x.optionPrices).length ? JSON.stringify(x.optionPrices) : '',
 optionJpy: Object.keys(x.optionJpy || {}).length ? JSON.stringify(x.optionJpy) : '',
-optionSwap: !!x.optionSwap,
+optionSwap: !!x.optionSwap, livePrice: !!x.livePrice,
 fxRate: x.jpy && ADMIN_FX ? ADMIN_FX.rate : '', multiplier: x.jpy ? (importMult() || '') : ''
 }));
 } else {
@@ -10881,6 +10932,7 @@ return '<div class="order-card adm-prod'+(isOpen?' is-open':'')+'" data-product-
 + adminJpyBoxHTML('row-'+p.id, p.cost || null)
 + priceCheckHTML('row-'+p.id)
 + adminOptionsEditorHTML('row-'+p.id, p.option_label || '', p.options || '', p.option2_label || '', p.options2 || '', p.option_prices || '', p.option_photos || '', !!p.option_swap)
++ '<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:700;color:var(--text-dark);margin:0 0 10px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:10px;"><input type="checkbox" class="admin-live-input" data-product-id="'+p.id+'"'+(p.live_price ? ' checked' : '')+' style="width:18px;height:18px;flex-shrink:0;margin-top:1px;"><span>💴 現場定價（二手／現場挖寶／駿河屋）<small style="display:block;font-weight:500;color:var(--muted);">價格顯示成「預估」，客人喊單要先選上限；確認時填的實際日幣會變成這筆的售價，超過上限自動沒買</small></span></label>'
 + '<button type="button" class="btn btn--dark btn--full admin-save-info-btn" data-product-id="'+p.id+'" style="margin-bottom:10px;">儲存商品資訊</button>'
 + adminPrivatePanelHTML(p)
 + adminAreaSelectHTML(p)
@@ -11785,7 +11837,10 @@ try{
 var optEd = document.querySelector('.admin-opt-editor[data-key="row-'+productId+'"]');
 var optPayload = readAdminOptionEditor(optEd);
 var jpyPayload = readJpyBox('row-'+productId, optPayload.options);
-await callMemberApi('admin-update-product-info', Object.assign({ productId: productId, name: name, sub: subInput.value.trim(), price: price, renameOrders: renameOrders }, optPayload, jpyPayload));
+var liveIn = document.querySelector('.admin-live-input[data-product-id="'+productId+'"]');
+var livePayload = liveIn ? { livePrice: !!liveIn.checked } : {};
+await callMemberApi('admin-update-product-info', Object.assign({ productId: productId, name: name, sub: subInput.value.trim(), price: price, renameOrders: renameOrders }, optPayload, jpyPayload, livePayload));
+if(cachedP && liveIn) cachedP.live_price = !!liveIn.checked;
 var autoLux = false;
 if((jpyPayload.jpyPrice || jpyPayload.optionJpy) && luxuryByMult(jpyPayload.multiplier) && !(cachedP && cachedP.is_luxury)){
 try{
@@ -12353,6 +12408,7 @@ return '<article class="card'+(PICK_SEL.indexOf(p.id) !== -1 ? ' is-picked' : ''
 + (function(){ var cc = colorForCategory(p.cat); return '<span class="type-chip" style="background:'+cc.tag+';color:'+cc.tagText+';border-color:'+cc.tag+';">' + p.catLabel + '</span>'; })()
 + (p.isLuxury ? '<span class="type-chip" style="margin-left:4px;background:#1B1E27;color:#E9C46A;border-color:#1B1E27;">🏷️ 特選商品</span>' : '')
 + (isAddonProduct(p) ? '<span class="type-chip" style="margin-left:4px;background:#E0F2FE;color:#075985;border-color:#E0F2FE;">🛒 加購商品</span>' : '')
++ (p.livePrice ? '<span class="type-chip" style="margin-left:4px;background:#FEF3C7;color:#92400E;border-color:#FEF3C7;">💴 現場定價</span>' : '')
 + (p.isPrivate ? '<span class="type-chip" style="margin-left:4px;background:#EFE7FF;color:#6D3FD1;border-color:#EFE7FF;">🔒 客訂</span>' : (p.isCustom ? '<span class="type-chip" style="margin-left:4px;background:#EFE7FF;color:#6D3FD1;border-color:#EFE7FF;">✨ 客訂</span>' : ''))
 + '<h3 class="card-title">' + p.name + (cardShowsSub(p) ? '<span class="sub">' + p.sub + '</span>' : '') + '</h3>'
 + ((p.options || []).length && !(p.isPrivate && !p.privateAccess) ? '<p style="margin:2px 0 4px;font-size:11.5px;color:var(--muted);">'+[[p.options,p.optionLabel],[p.options2,p.optionLabel2]].filter(function(x){ return (x[0]||[]).length; }).map(function(x){ return x[0].length+'種'+escHtml(x[1] || '規格'); }).join('・')+'可選</p>' : '')
@@ -12888,7 +12944,7 @@ if(e.target === ov || (e.target.closest && e.target.closest('.addon-done'))){ ov
 if(e.target.closest && e.target.closest('.addon-skip')){ addonSheetOff = true; ov.remove(); return; }
 var b = e.target.closest ? e.target.closest('.addon-add') : null; if(!b || b.disabled) return;
 var p = productByIdC(b.getAttribute('data-pid')); if(!p) return;
-if(b.getAttribute('data-opt') === '1'){ ov.remove(); openOrderModal(p); return; }
+if(b.getAttribute('data-opt') === '1' || p.livePrice){ ov.remove(); openOrderModal(p); return; }
 b.disabled = true; b.textContent = '加購中…';
 try{
 await callMemberApi('submit-order', { product_id: p.id, product_name: p.name, variant: p.sub || '', quantity: 1, price: p.price });
@@ -12896,6 +12952,27 @@ added++;
 b.textContent = '✓ 已加購'; b.style.background = '#E7F7EC'; b.style.color = '#137A3A';
 }catch(err){ alert('加購失敗：' + err.message); b.disabled = false; b.textContent = '＋ 加購'; }
 });
+}
+var orderModalCap = '2', orderModalLiveAgree = false;
+// 💴 現場定價：喊單視窗裡選上限＋勾同意
+function renderOrderModalLive(unit, notPicked){
+var box = document.getElementById('orderModalLive');
+if(!box) return;
+if(!orderModalProduct || !orderModalProduct.livePrice){ box.style.display = 'none'; box.innerHTML = ''; return; }
+box.style.display = 'block';
+var st = liveCapSteps(unit);
+var opt = function(k, top, bot){ var on = orderModalCap === k; return '<button type="button" class="lp-cap" data-cap="'+k+'" style="border:'+(on ? '2px solid #E8505B' : '1px solid var(--line)')+';background:'+(on ? '#FFF1F2' : '#fff')+';border-radius:12px;padding:9px 4px;font-family:var(--font-body);font-size:14px;font-weight:800;color:var(--text-dark);">'+top+'<span style="display:block;font-size:11px;font-weight:600;color:'+(on ? '#E8505B' : 'var(--muted)')+';">'+bot+'</span></button>'; };
+box.innerHTML = '<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:14px;padding:12px;margin:0 0 12px;">'
++ '<p style="margin:0 0 2px;font-size:13.5px;font-weight:800;color:#92400E;">💴 這是現場定價的二手商品</p>'
++ '<p style="margin:0 0 10px;font-size:12.5px;color:#92400E;">預估 NT$'+unit+'，現場價格不一定。'+(notPicked ? '（先選'+escHtml(orderModalProduct.optionLabel || '規格')+'，上限會照那款的價格算）' : '')+'請先選你最高能接受多少，超過就不買，不會再問你。</p>'
++ '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'
++ opt('1', 'NT$'+(unit+st[0]), '+'+st[0]) + opt('2', 'NT$'+(unit+st[1]), '+'+st[1]+'・推薦') + opt('3', 'NT$'+(unit+st[2]), '+'+st[2]) + opt('any', '多少都買', '一定要這個')
++ '</div>'
++ '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12.5px;color:var(--text-dark);font-weight:600;"><input type="checkbox" id="lpAgree"'+(orderModalLiveAgree ? ' checked' : '')+' style="margin-top:2px;width:18px;height:18px;flex-shrink:0;">我了解價格以現場為準，比預估便宜會直接算便宜價；品況以實物為準</label>'
++ '</div>';
+var bs = box.querySelectorAll('.lp-cap');
+for(var i=0;i<bs.length;i++) bs[i].addEventListener('click', function(){ orderModalCap = this.getAttribute('data-cap'); updateOrderModalSub(); });
+var ag = box.querySelector('#lpAgree'); if(ag) ag.addEventListener('change', function(){ orderModalLiveAgree = this.checked; });
 }
 function updateOrderModalSub(){
 var extra = orderModalShell === 'yes' ? 10 : 0;
@@ -12905,7 +12982,8 @@ var unitPrice = productUnitPrice(orderModalProduct, orderModalOption) + extra;
 var priceLabel = (priceVaries && !orderModalOption)
 ? 'NT$' + (productPriceRange(orderModalProduct).min + extra) + '～' + (productPriceRange(orderModalProduct).max + extra) + '（依' + (orderModalProduct.optionLabel || '規格') + '）'
 : 'NT$' + unitPrice;
-document.getElementById('orderModalSub').textContent = (orderModalProduct.sub ? orderModalProduct.sub + ' · ' : '') + priceLabel;
+document.getElementById('orderModalSub').textContent = (orderModalProduct.sub ? orderModalProduct.sub + ' · ' : '') + (orderModalProduct.livePrice ? '預估 ' : '') + priceLabel;
+renderOrderModalLive(unitPrice, priceVaries && !orderModalOption);
 var nrEl = document.getElementById('orderModalNoReward');
 if(nrEl){
 var nrTxt = (isAddonProduct(orderModalProduct) ? '🛒 現貨加購：要先在這個專區喊其他商品才能加購' : '') + (orderModalProduct.noReward ? (isAddonProduct(orderModalProduct) ? '<br>' : '') + '🎁 這件商品不累積回饋金額' : '');
@@ -12953,6 +13031,7 @@ return;
 orderModalProduct = product;
 orderModalQty = 1;
 orderModalShell = 'no';
+orderModalCap = '2'; orderModalLiveAgree = false;
 orderModalMax = (product.stock === 'in' && product.qty) ? product.qty : null;
 var imgUrl = productImageUrl(product.id);
 var photoEl = document.getElementById('orderModalPhoto');
@@ -13586,6 +13665,12 @@ return;
 }
 finalPrice = productUnitPrice(orderModalProduct, orderModalOption) + extra;
 }
+if(orderModalProduct.livePrice && !orderModalLiveAgree){
+btn.disabled = false; btn.textContent = '加入喊單';
+alert('這是現場定價的商品，請先選好上限，並勾選「我了解價格以現場為準」');
+var lb = document.getElementById('orderModalLive'); if(lb) lb.scrollIntoView({ block: 'center', behavior: 'smooth' });
+return;
+}
 var swapSeg = '';
 // 選「不指定／隨機」的不用問：本來就沒指定，沒貨直接按缺貨
 if(hasOpts && orderModalProduct.optionSwap && (orderModalProduct.options || []).length >= 2 && !/不指定|隨機/.test(orderModalOption || '')){
@@ -13605,7 +13690,9 @@ variant: variantText,
 quantity: orderModalQty,
 price: finalPrice,
 option: orderModalOption,
-option2: orderModalOption2
+option2: orderModalOption2,
+capStep: orderModalProduct.livePrice ? orderModalCap : undefined,
+liveAgree: orderModalProduct.livePrice ? orderModalLiveAgree : undefined
 });
 }catch(e){
 btn.disabled = false; btn.textContent = '加入喊單';
@@ -13648,7 +13735,7 @@ async function quickPlusOne(productId, btn){
 var p = null;
 for(var i=0;i<PRODUCTS.length;i++){ if(PRODUCTS[i].id === productId){ p = PRODUCTS[i]; break; } }
 if(!p || plusBusy[productId]) return;
-if((p.options && p.options.length) || (p.options2 && p.options2.length)){ openOrderModal(p); return; }
+if((p.options && p.options.length) || (p.options2 && p.options2.length) || p.livePrice){ openOrderModal(p); return; }
 if(isAddonProduct(p) && !canBuyAddon(p)){ alert('🛒 這是現貨加購商品\n\n要先在這個限時連線專區喊其他商品，才可以加購喔 ♡'); return; }
 if(myOrderRestricted){ alert('您已失去下單資格，如有疑問請私訊官方LINE了解詳情'); return; }
 plusBusy[productId] = true;
@@ -13768,7 +13855,9 @@ var depositAmount = Number(o.deposit_amount || 0);
 // 需要訂金的商品：狀態標籤直接寫出訂金狀態，客人一看就知道要不要先付訂
 var statusText = o.status;
 var paidFull = total && depositAmount >= total;
-if(o.status === '缺貨已幫您取消'){
+if(o.cap_skipped){
+statusText = '超過上限・沒買';
+} else if(o.status === '缺貨已幫您取消'){
 statusText = o.status;
 } else if(paidFull){
 statusText = o.status === '已確認' ? '已付清・已確認' : '已付清・待確認';
@@ -13810,6 +13899,7 @@ return '<div class="my-row'+(o.status === '缺貨已幫您取消' ? ' is-cancel'
 + '<div class="my-row-mid"><span class="my-row-var">'+escHtml(o.variant || '')+' ×'+o.quantity+'</span><span class="'+statusClass+' my-row-st">'+statusText+'</span></div>'
 + (o.admin_note && o.status !== '缺貨已幫您取消' ? '<p class="my-row-note">'+(/^後台幫您加/.test(o.admin_note) ? '➕ ' : '🔄 ')+escHtml(o.admin_note)+'</p>' : '')
 + myRandomResultHTML(o)
++ liveOrderHTML(o)
 + depositHtml
 + '<div class="my-row-meta"><span>'+formatDate(o.created_at)+'・#'+o.order_no+'</span>'+delLink+'</div>'
 + '</div></div>';
