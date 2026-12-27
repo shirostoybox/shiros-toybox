@@ -191,6 +191,7 @@ var c0 = String(Q.get('c') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
 location.replace('/?view=catalog' + (BOOK_ID ? '&b=' + BOOK_ID : '') + (c0 ? '&c=' + c0 : ''));
 })();
 var BOOK = null, HEARTS = {}, MINE = {}, CHAR = String(Q.get('c') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
+var IS_STAFF = false;   // 🗑 老闆／小幫手才會看到「刪除」按鈕（客人看不到）
 var BOOKS_ALL = [], ROLE = '', SORT = 'smart', ONLY_MINE = false, ONLY_OPEN = false, OPEN_Z = null, ID_TOKEN = '', LOGIN_STATE = 'pending', LIST = [], SHOWN = 0, PAGE = 40, BUSY = {};
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function $(id){ return document.getElementById(id); }
@@ -321,7 +322,37 @@ return '<div class="card' + (canOrder(it) ? ' can-order' : '') + '" data-id="' +
 + (ob ? '<div style="padding:8px 10px 0;">' + ob + '</div>' : '')
 + '<div class="acts' + (ob ? ' sm' : '') + '"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 收藏<span class="n">' + (n ? n : '') + '</span></button>'
 + '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>'
++ staffDelHTML(it)
 + '</div>';
+}
+// 🗑 只有老闆、小幫手看得到：刪掉不要的款（其實是改成隱藏，圖鑑後台還救得回來）
+function staffDelHTML(it){
+if(!IS_STAFF) return '';
+return '<div style="padding:0 10px 10px;"><button type="button" data-del="' + esc(it.id) + '" style="width:100%;border:1.5px dashed #F87171;background:#FEF2F2;color:#B91C1C;border-radius:12px;padding:7px 0;font-size:13px;font-weight:800;font-family:inherit;">🗑 刪除（只有你看得到）</button></div>';
+}
+async function staffDelete(id){
+var it = (BOOK.items || []).filter(function(x){ return x.id === id; })[0];
+if(!it || BUSY['del' + id]) return;
+if(!confirm('要從圖鑑刪掉「' + it.name + '」嗎？\n客人就看不到了。\n（按錯可以到圖鑑後台「🙈 隱藏中」救回來）')) return;
+BUSY['del' + id] = true;
+document.querySelectorAll('[data-del="' + id + '"]').forEach(function(b){ b.disabled = true; b.textContent = '刪除中…'; });
+try{
+await api('admin-catalog-remove-item', { bookId: BOOK.id, itemIds: [id] });
+BOOK.items = BOOK.items.filter(function(x){ return x.id !== id; });
+var li = LIST.indexOf(it);
+if(li !== -1){ LIST.splice(li, 1); if(li < SHOWN) SHOWN--; }
+document.querySelectorAll('.card[data-id="' + id + '"]').forEach(function(c){ c.remove(); });
+if($('viewer').classList.contains('is-open')) closeViewer();
+var nNew = BOOK.items.filter(isNew).length;
+$('bookSub').textContent = (BOOK.sub ? BOOK.sub + '\n' : '') + '共 ' + BOOK.items.length + ' 款' + (nNew ? '・🆕 ' + nNew + ' 款新上架' : '');
+renderChips();
+showMore();
+toast('🗑 已刪除，客人看不到了');
+}catch(e){
+document.querySelectorAll('[data-del="' + id + '"]').forEach(function(b){ b.disabled = false; b.textContent = '🗑 刪除（只有你看得到）'; });
+alert('沒有刪成功：' + e.message);
+}
+BUSY['del' + id] = false;
 }
 function showMore(){
 if(SHOWN >= LIST.length) return;
@@ -360,7 +391,8 @@ $('viewerPanel').innerHTML = (canOrder(it) ? '' : orderClosed(it) ? '<span style
 + (it.note ? '<p class="note">' + esc(it.note) + '</p>' : '')
 + (canOrder(it) ? '<div style="padding-top:12px;">' + orderBtn(it) + '</div>' : '')
 + '<div class="acts"><button type="button" class="heart' + (on ? ' is-on' : '') + '" data-heart="' + esc(it.id) + '">' + (on ? '❤️' : '🤍') + ' 收藏<span class="n">' + (n ? n : '') + '</span></button>'
-+ '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>';
++ '<button type="button" class="ask' + (on ? '' : ' is-locked') + '" data-ask="' + esc(it.id) + '">💬 問問</button></div>'
++ (IS_STAFF ? '<div style="padding-top:10px;">' + staffDelHTML(it).replace('padding:0 10px 10px;', 'padding:0;') + '</div>' : '');
 $('viewer').classList.add('is-open');
 }
 // 官網照片：Shopify 直接縮圖；其他日本網站（例如 amiami）會擋縮圖服務，改經我們東京的中繼抓一次，縮圖服務會快取，之後不再打擾中繼
@@ -495,6 +527,9 @@ try{
 var r = await api('catalog-my-hearts', { bookId: BOOK_ID });
 MINE = {}; (r.ids || []).forEach(function(x){ MINE[x] = 1; });
 }catch(e){}
+// 🗑 老闆／小幫手：在網站後台登入過的手機才會多問一次（客人不會多打一次 API）
+var hint = false; try{ hint = localStorage.getItem('admin_hint') === '1'; }catch(e){}
+if(hint){ try{ var ad = await api('admin-check'); IS_STAFF = !!(ad && ad.isAdmin); }catch(e){} }
 }catch(e){ LOGIN_STATE = 'fail'; }
 }
 async function start(){
@@ -540,6 +575,7 @@ buildList();
 }
 document.addEventListener('click', function(e){
 var t = e.target.closest ? e.target : null; if(!t) return;
+var dl = t.closest('[data-del]'); if(dl){ staffDelete(dl.getAttribute('data-del')); return; }
 var od = t.closest('[data-order]'); if(od){ goOrder(od.getAttribute('data-order')); return; }
 var h = t.closest('[data-heart]'); if(h){ toggleHeart(h.getAttribute('data-heart')); return; }
 var a = t.closest('[data-ask]'); if(a){ askAbout(a.getAttribute('data-ask')); return; }
