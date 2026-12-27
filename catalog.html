@@ -191,7 +191,7 @@ var c0 = String(Q.get('c') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
 location.replace('/?view=catalog' + (BOOK_ID ? '&b=' + BOOK_ID : '') + (c0 ? '&c=' + c0 : ''));
 })();
 var BOOK = null, HEARTS = {}, MINE = {}, CHAR = String(Q.get('c') || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
-var IS_STAFF = false;   // 🗑 老闆／小幫手才會看到「刪除」按鈕（客人看不到）
+var IS_STAFF = false, MOVING = '';   // ↕️ 正在搬的那一款   // 🗑 老闆／小幫手才會看到「刪除」按鈕（客人看不到）
 var BOOKS_ALL = [], ROLE = '', SORT = 'smart', ONLY_MINE = false, ONLY_OPEN = false, OPEN_Z = null, ID_TOKEN = '', LOGIN_STATE = 'pending', LIST = [], SHOWN = 0, PAGE = 40, BUSY = {};
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function $(id){ return document.getElementById(id); }
@@ -269,6 +269,7 @@ var it = (BOOK.items || []).filter(function(x){ return x.id === id; })[0];
 if(!it || !canOrder(it)) return;
 location.href = '/?view=product&pid=' + encodeURIComponent(it.pid);   // 跟平常喊單一樣；喊完按「返回」回到圖鑑
 }
+function hasManual(){ return (BOOK.items || []).some(function(x){ return Number(x.so) > 0; }); }
 function buildList(){
 var nOpen = (BOOK.items || []).filter(canOrder).length;
 if(!nOpen) ONLY_OPEN = false;
@@ -279,6 +280,13 @@ function hOf(x){ return HEARTS[x.id] || 0; }
 if(SORT === 'new'){
 // 🆕 最新上架：加進圖鑑的時間，新的在前
 list = list.slice().sort(function(a, b){ return tOf(b) - tOf(a) || order[a.id] - order[b.id]; });
+}else if(hasManual()){
+// ↕️ 老闆／小幫手排過順序：照排好的順序；之後才新加的款（還沒排過）放最前面，新的在前
+list = list.slice().sort(function(a, b){
+var sa = Number(a.so) || 0, sb = Number(b.so) || 0;
+if(!sa || !sb){ if(sa !== sb) return sa ? 1 : -1; return tOf(b) - tOf(a) || order[a.id] - order[b.id]; }
+return sa - sb;
+});
 }else{
 // 預設：① 可以喊單（愛心多的在前）② 你還沒看過的新上架（新的在前）③ 其他（愛心多的在前，一樣多新的在前）
 function rk(x){ return canOrder(x) ? 0 : isNew(x) ? 1 : 2; }
@@ -328,7 +336,69 @@ return '<div class="card' + (canOrder(it) ? ' can-order' : '') + '" data-id="' +
 // 🗑 只有老闆、小幫手看得到：刪掉不要的款（其實是改成隱藏，圖鑑後台還救得回來）
 function staffDelHTML(it){
 if(!IS_STAFF) return '';
-return '<div style="padding:0 10px 10px;"><button type="button" data-del="' + esc(it.id) + '" style="width:100%;border:1.5px dashed #F87171;background:#FEF2F2;color:#B91C1C;border-radius:12px;padding:7px 0;font-size:13px;font-weight:800;font-family:inherit;">🗑 刪除（只有你看得到）</button></div>';
+var mv = '';
+if(MOVING === it.id) mv = '<button type="button" data-mvcancel="1" style="width:100%;margin-bottom:6px;border:none;background:#7C3AED;color:#fff;border-radius:12px;padding:8px 0;font-size:13px;font-weight:800;font-family:inherit;">✋ 搬這個中…（按這裡取消）</button>';
+else if(MOVING) mv = '<button type="button" data-mvhere="' + esc(it.id) + '" style="width:100%;margin-bottom:6px;border:2px solid #7C3AED;background:#F5F3FF;color:#6D28D9;border-radius:12px;padding:8px 0;font-size:13px;font-weight:800;font-family:inherit;">⬅️ 放到這個前面</button>';
+else if(SORT === 'new') mv = '';   // 「最新上架」是照時間排，不能手動搬
+else mv = '<button type="button" data-mv="' + esc(it.id) + '" style="width:100%;margin-bottom:6px;border:1.5px dashed #A78BFA;background:#F5F3FF;color:#6D28D9;border-radius:12px;padding:7px 0;font-size:13px;font-weight:800;font-family:inherit;">↕️ 移動位置</button>';
+return '<div style="padding:0 10px 10px;">' + mv + '<button type="button" data-del="' + esc(it.id) + '" style="width:100%;border:1.5px dashed #F87171;background:#FEF2F2;color:#B91C1C;border-radius:12px;padding:7px 0;font-size:13px;font-weight:800;font-family:inherit;">🗑 刪除（只有你看得到）</button></div>';
+}
+// ↕️ 搬位置：先按「移動位置」，再按目標商品的「放到這個前面」，或上面橫條的「移到最上面／最下面」
+function moveBar(){
+var bar = $('mvBar');
+if(!bar){ bar = document.createElement('div'); bar.id = 'mvBar'; bar.style.cssText = 'position:fixed;left:10px;right:10px;bottom:14px;z-index:60;background:#4C1D95;color:#fff;border-radius:16px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px;font-weight:700;'; document.body.appendChild(bar); }
+if(!MOVING){ bar.style.display = 'none'; return; }
+var it = (BOOK.items || []).filter(function(x){ return x.id === MOVING; })[0];
+bar.style.display = '';
+bar.innerHTML = '<div style="margin-bottom:8px;line-height:1.4;">↕️ 搬「' + esc(it ? it.name : '') + '」：點別的商品的「⬅️ 放到這個前面」</div>'
++ '<div style="display:flex;gap:6px;"><button type="button" data-mvtop="1" style="flex:1;border:none;border-radius:10px;padding:8px 0;font-weight:800;font-family:inherit;">⬆️ 最上面</button><button type="button" data-mvend="1" style="flex:1;border:none;border-radius:10px;padding:8px 0;font-weight:800;font-family:inherit;">⬇️ 最下面</button><button type="button" data-mvcancel="1" style="flex:1;border:none;border-radius:10px;padding:8px 0;font-weight:800;font-family:inherit;background:#A78BFA;color:#fff;">取消</button></div>';
+}
+function repaintCards(){
+// 只重畫已經顯示的卡片（不跳回最上面）
+var y = window.scrollY, n = SHOWN;
+$('grid').innerHTML = LIST.slice(0, n).map(cardHTML).join('');
+window.scrollTo(0, y);
+}
+function startMove(id){ if($('viewer').classList.contains('is-open')) closeViewer(); MOVING = id; moveBar(); repaintCards(); }
+function cancelMove(){ MOVING = ''; moveBar(); repaintCards(); }
+// 整本目前的順序（不管篩選）：照現在「預設排序」排好的全部款
+function fullOrder(){
+var saveC = CHAR, saveR = ROLE, saveM = ONLY_MINE, saveO = ONLY_OPEN, saveS = SORT;
+CHAR = ''; ROLE = ''; ONLY_MINE = false; ONLY_OPEN = false; SORT = 'smart';
+var items = (BOOK.items || []).slice();
+var order = {}; items.forEach(function(it, i){ order[it.id] = i; });
+var out;
+if(hasManual()){
+out = items.sort(function(a, b){ var sa = Number(a.so) || 0, sb = Number(b.so) || 0; if(!sa || !sb){ if(sa !== sb) return sa ? 1 : -1; return (Number(b.t) || 0) - (Number(a.t) || 0) || order[a.id] - order[b.id]; } return sa - sb; });
+}else{
+function rk(x){ return canOrder(x) ? 0 : isNew(x) ? 1 : 2; }
+out = items.sort(function(a, b){ var ra = rk(a), rb = rk(b); if(ra !== rb) return ra - rb; if(ra === 1) return (Number(b.t) || 0) - (Number(a.t) || 0) || order[a.id] - order[b.id]; return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || (Number(b.t) || 0) - (Number(a.t) || 0) || order[a.id] - order[b.id]; });
+}
+CHAR = saveC; ROLE = saveR; ONLY_MINE = saveM; ONLY_OPEN = saveO; SORT = saveS;
+return out.map(function(x){ return x.id; });
+}
+async function placeMove(where){
+var id = MOVING; if(!id || BUSY.mv) return;
+var ids = fullOrder().filter(function(x){ return x !== id; });
+if(where === 'top') ids.unshift(id);
+else if(where === 'end') ids.push(id);
+else { var k = ids.indexOf(where); if(k === -1) ids.push(id); else ids.splice(k, 0, id); }
+BUSY.mv = true;
+var old = {}; (BOOK.items || []).forEach(function(x){ old[x.id] = x.so; });
+var rank = {}; ids.forEach(function(x, i){ rank[x] = i + 1; });
+(BOOK.items || []).forEach(function(x){ x.so = rank[x.id] || 0; });
+MOVING = ''; moveBar();
+var y = window.scrollY, n = Math.max(SHOWN, PAGE);
+buildList(); while(SHOWN < n && SHOWN < LIST.length) showMore(); window.scrollTo(0, y);
+try{
+await api('admin-catalog-reorder', { bookId: BOOK.id, order: ids });
+toast('↕️ 已移動，客人看到的順序也改好了');
+}catch(e){
+(BOOK.items || []).forEach(function(x){ x.so = old[x.id]; });
+buildList(); while(SHOWN < n && SHOWN < LIST.length) showMore(); window.scrollTo(0, y);
+alert('沒有移動成功：' + e.message);
+}
+BUSY.mv = false;
 }
 async function staffDelete(id){
 var it = (BOOK.items || []).filter(function(x){ return x.id === id; })[0];
@@ -575,6 +645,11 @@ buildList();
 }
 document.addEventListener('click', function(e){
 var t = e.target.closest ? e.target : null; if(!t) return;
+var mv = t.closest('[data-mv]'); if(mv){ startMove(mv.getAttribute('data-mv')); return; }
+var mh = t.closest('[data-mvhere]'); if(mh){ placeMove(mh.getAttribute('data-mvhere')); return; }
+if(t.closest('[data-mvtop]')){ placeMove('top'); return; }
+if(t.closest('[data-mvend]')){ placeMove('end'); return; }
+if(t.closest('[data-mvcancel]')){ cancelMove(); return; }
 var dl = t.closest('[data-del]'); if(dl){ staffDelete(dl.getAttribute('data-del')); return; }
 var od = t.closest('[data-order]'); if(od){ goOrder(od.getAttribute('data-order')); return; }
 var h = t.closest('[data-heart]'); if(h){ toggleHeart(h.getAttribute('data-heart')); return; }
