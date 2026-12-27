@@ -1169,7 +1169,7 @@ if(it.bs) o.buyStore = it.bs;
 if(it.lx) o.luxury = true;
 if(it.lp) o.livePrice = true;
 if(it.tx) o.tax = it.tx;
-if(it.jpy) o.jpy = it.jpy;
+if(it.jpy){ o.jpy = it.jpy; o.rate = itemRate(it); o.mult = itemMult(it); }   // 圖鑑填的匯率、倍數一起帶過去，上架後商品的換算才會一樣（不會變成上次用的倍數）
 var p = itemPrice(it); if(p) o.price = p;
 if(it.v) o.cover = fullUrl(it);
 if(it.x && it.x.length) o.extraPhotos = it.x.slice(0, 8);
