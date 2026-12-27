@@ -1780,7 +1780,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261226-1500';
+var APP_VERSION = '20261228-0030';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -1944,12 +1944,9 @@ var r = productPriceRange(p);
 return (p && p.livePrice ? '預估 ' : '') + (r.min === r.max ? 'NT$' + r.min : 'NT$' + r.min + ' 起');
 }
 // ---------- 💴 現場定價（二手／現場挖寶／駿河屋）：價格是預估，客人喊單先選「最高能接受多少」 ----------
-// 級距照預估價自動放大（跟後端 member-api 的 liveCapSteps 一樣，要改兩邊一起改）
+// 上限選項每件都一樣：+100／+200／+400／自己出價（至少 +100）／多少都買（跟後端 member-api 的 liveCapSteps 一樣，要改兩邊一起改）
 function liveCapSteps(price){
-var p = Number(price) || 0;
-if(p >= 3000) return [500, 1000, 1500];
-if(p >= 1000) return [200, 400, 600];
-return [100, 200, 300];
+return [100, 200, 400];
 }
 // 這筆喊單的現場定價說明（客人「我的喊單」用）
 function liveOrderHTML(o){
@@ -12953,7 +12950,7 @@ b.textContent = '✓ 已加購'; b.style.background = '#E7F7EC'; b.style.color =
 }catch(err){ alert('加購失敗：' + err.message); b.disabled = false; b.textContent = '＋ 加購'; }
 });
 }
-var orderModalCap = '2', orderModalLiveAgree = false;
+var orderModalCap = '2', orderModalLiveAgree = false, orderModalCapExtra = '';
 // 💴 現場定價：喊單視窗裡選上限＋勾同意
 function renderOrderModalLive(unit, notPicked){
 var box = document.getElementById('orderModalLive');
@@ -12966,13 +12963,26 @@ box.innerHTML = '<div style="background:#FFFBEB;border:1px solid #FDE68A;border-
 + '<p style="margin:0 0 2px;font-size:13.5px;font-weight:800;color:#92400E;">💴 這是現場定價的二手商品</p>'
 + '<p style="margin:0 0 10px;font-size:12.5px;color:#92400E;">預估 NT$'+unit+'，現場價格不一定。'+(notPicked ? '（先選'+escHtml(orderModalProduct.optionLabel || '規格')+'，上限會照那款的價格算）' : '')+'請先選你最高能接受多少，超過就不買，不會再問你。</p>'
 + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'
-+ opt('1', 'NT$'+(unit+st[0]), '+'+st[0]) + opt('2', 'NT$'+(unit+st[1]), '+'+st[1]+'・推薦') + opt('3', 'NT$'+(unit+st[2]), '+'+st[2]) + opt('any', '多少都買', '一定要這個')
++ opt('1', 'NT$'+(unit+st[0]), '+'+st[0]) + opt('2', 'NT$'+(unit+st[1]), '+'+st[1]+'・推薦') + opt('3', 'NT$'+(unit+st[2]), '+'+st[2]) + opt('custom', '✍️ 自己出價', '最少 +100') + opt('any', '多少都買', '一定要這個')
 + '</div>'
++ (orderModalCap === 'custom' ? '<div style="margin-top:10px;background:#fff;border:2px solid #E8505B;border-radius:12px;padding:10px;">'
++ '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:var(--text-dark);">✍️ 你最多願意再加多少？</p>'
++ '<div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:800;">預估 NT$'+unit+' ＋ NT$<input type="number" id="lpExtra" inputmode="numeric" min="100" step="10" placeholder="100" value="'+escHtml(orderModalCapExtra)+'" style="width:96px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:16px;font-weight:800;font-family:var(--font-body);"></div>'
++ '<p id="lpExtraSum" style="margin:6px 0 0;font-size:12.5px;color:#92400E;font-weight:700;"></p>'
++ '<p style="margin:4px 0 0;font-size:11.5px;color:var(--muted);">出越高越有機會買到；你出的價只有老闆看得到</p>'
++ '</div>' : '')
 + '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12.5px;color:var(--text-dark);font-weight:600;"><input type="checkbox" id="lpAgree"'+(orderModalLiveAgree ? ' checked' : '')+' style="margin-top:2px;width:18px;height:18px;flex-shrink:0;">我了解價格以現場為準，比預估便宜會直接算便宜價；品況以實物為準</label>'
 + '</div>';
 var bs = box.querySelectorAll('.lp-cap');
 for(var i=0;i<bs.length;i++) bs[i].addEventListener('click', function(){ orderModalCap = this.getAttribute('data-cap'); updateOrderModalSub(); });
 var ag = box.querySelector('#lpAgree'); if(ag) ag.addEventListener('change', function(){ orderModalLiveAgree = this.checked; });
+var ex = box.querySelector('#lpExtra');
+if(ex){
+var paintEx = function(){ var v = Math.floor(Number(ex.value) || 0), el = box.querySelector('#lpExtraSum'); if(!el) return; el.textContent = v >= 100 ? '→ 最高接受 NT$'+fmtNum(unit + v)+'，超過就不買' : '請填 100 以上'; el.style.color = v >= 100 ? '#92400E' : '#DC2626'; };
+ex.addEventListener('input', function(){ orderModalCapExtra = this.value; paintEx(); });
+paintEx();
+if(!orderModalCapExtra){ try{ ex.focus(); }catch(e){} }
+}
 }
 function updateOrderModalSub(){
 var extra = orderModalShell === 'yes' ? 10 : 0;
@@ -13031,7 +13041,7 @@ return;
 orderModalProduct = product;
 orderModalQty = 1;
 orderModalShell = 'no';
-orderModalCap = '2'; orderModalLiveAgree = false;
+orderModalCap = '2'; orderModalLiveAgree = false; orderModalCapExtra = '';
 orderModalMax = (product.stock === 'in' && product.qty) ? product.qty : null;
 var imgUrl = productImageUrl(product.id);
 var photoEl = document.getElementById('orderModalPhoto');
@@ -13665,6 +13675,12 @@ return;
 }
 finalPrice = productUnitPrice(orderModalProduct, orderModalOption) + extra;
 }
+if(orderModalProduct.livePrice && orderModalCap === 'custom' && !(Math.floor(Number(orderModalCapExtra) || 0) >= 100)){
+btn.disabled = false; btn.textContent = '加入喊單';
+alert('自己出價最少要加 NT$100，請填好金額');
+var lb0 = document.getElementById('orderModalLive'); if(lb0) lb0.scrollIntoView({ block: 'center', behavior: 'smooth' });
+return;
+}
 if(orderModalProduct.livePrice && !orderModalLiveAgree){
 btn.disabled = false; btn.textContent = '加入喊單';
 alert('這是現場定價的商品，請先選好上限，並勾選「我了解價格以現場為準」');
@@ -13692,6 +13708,7 @@ price: finalPrice,
 option: orderModalOption,
 option2: orderModalOption2,
 capStep: orderModalProduct.livePrice ? orderModalCap : undefined,
+capExtra: (orderModalProduct.livePrice && orderModalCap === 'custom') ? Math.floor(Number(orderModalCapExtra) || 0) : undefined,
 liveAgree: orderModalProduct.livePrice ? orderModalLiveAgree : undefined
 });
 }catch(e){
