@@ -161,8 +161,13 @@ return await blobToDataUrl(b);
 }catch(e){ return ''; } finally{ clearTimeout(tm); }
 }
 async function viaRelay(url){
-if(!/^https?:\/\/[^\/]+\.jp\//i.test(url)) return '';
+if(!/^https?:\/\/([^\/]+\.jp|([^\/]+\.)?1kuji\.com)\//i.test(url)) return '';
 try{ var r = await fetch('/api/img?u=' + encodeURIComponent(url)); if(!r.ok) return ''; var b = await r.blob(); if(!/^image\//.test(b.type || '')) return ''; return await blobToDataUrl(b); }catch(e){ return ''; }
+}
+// 最後一招：請後台伺服器（member-api）代抓。有些官網（例如一番賞官網）會擋縮圖服務，但伺服器抓得到；只有老闆能用
+async function viaServer(url){
+if(!IS_OWNER || !/^https?:\/\//i.test(url)) return '';
+try{ var r = await api('admin-fetch-image', { url: url }, 30000); return (r && /^data:image\//.test(r.dataUrl || '')) ? r.dataUrl : ''; }catch(e){ return ''; }
 }
 async function viaBrowser(url){
 try{ var r = await fetch(url, { mode:'cors', referrerPolicy:'no-referrer', credentials:'omit' }); if(r.ok){ var b = await r.blob(); if(/^image\//.test(b.type || '')) return await blobToDataUrl(b); } }catch(e){}
@@ -170,7 +175,7 @@ return '';
 }
 async function fetchPhoto(url){
 if(/^data:image\//.test(url)) return url;
-return (await viaWsrv(url)) || (await viaRelay(url)) || (await viaBrowser(url)) || '';
+return (await viaWsrv(url)) || (await viaRelay(url)) || (await viaServer(url)) || (await viaBrowser(url)) || '';
 }
 function loadImg(src){ return new Promise(function(res, rej){ var im = new Image(); im.crossOrigin = 'anonymous'; im.onload = function(){ res(im); }; im.onerror = function(){ rej(new Error('照片打不開')); }; im.src = src; }); }
 function toJpeg(im, maxDim, q){
