@@ -203,7 +203,7 @@ function roleName(k){ var c = (BOOK.roles || []).filter(function(x){ return x.k 
 function hasRole(it, k){ return !k || (Array.isArray(it.r) && it.r.indexOf(k) !== -1); }
 function charName(k){ var c = (BOOK.chars || []).filter(function(x){ return x.k === k; })[0]; return c ? c.name : ''; }
 // 客人頁不顯示價格（日幣、台幣都不顯示）
-function priceHTML(it){ return it && it.lp ? '<span class="jp" style="color:#92400E;font-weight:700;">💴 現場定價・價格以現場為準</span>' : ''; }
+function priceHTML(it){ if(it && it.kj) return '<span class="jp" style="color:#5B21B6;font-weight:700;">🎟 一番賞・隨機抽，照片上有每一賞的款式號碼</span>'; return it && it.lp ? '<span class="jp" style="color:#92400E;font-weight:700;">💴 現場定價・價格以現場為準</span>' : ''; }
 async function getJson(path){
 var r = await fetch(CDN + path, { cache:'no-store' });
 if(!r.ok) throw new Error('HTTP ' + r.status);
@@ -485,7 +485,7 @@ function add(key, big, th, label){ if(!key || seen[key]) return; seen[key] = 1; 
 var src = fullUrl(it);
 if(src) add(src, src, thumbUrl(it) || src, '');
 (it.o || []).forEach(function(o){ var u = it.op && it.op[o]; if(u) add(u, extBig(u), extThumb(u), o); });
-var more = (it.x && it.x.length) ? it.x : (it.g || []);
+var more = (it.kj && it.kj.im && it.kj.im.length) ? it.kj.im.map(function(x){ return x.u; }) : ((it.x && it.x.length) ? it.x : (it.g || []));   // 🎟 一番賞：有標號圖就看標號圖
 if(it.m) seen[it.m] = 1; else if(!it.gp && it.g && it.g[0]) seen[it.g[0]] = 1;   // 主照片本來就是官網這張，不要重複
 more.forEach(function(u){ add(u, extBig(u), extThumb(u), ''); });
 return pics.slice(0, 20);
