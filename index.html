@@ -1394,6 +1394,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <button class="shell-option" type="button" data-shell="yes">留蛋殼 +NT$10</button>
 </div>
 <div id="orderModalLive" style="display:none;"></div>
+<div id="orderModalKuji" style="display:none;"></div>
 <div class="qty-row">
 <button id="qtyMinus">−</button>
 <span id="qtyValue">1</span>
@@ -1780,7 +1781,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261228-1930';
+var APP_VERSION = '20261228-2350';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -1941,7 +1942,7 @@ return { min: Math.min.apply(null, list), max: Math.max.apply(null, list) };
 function productPriceText(p){
 if(p && p.isPrivate && !p.privateAccess) return '私訊詢問';
 var r = productPriceRange(p);
-return (p && p.livePrice ? '預估 ' : '') + (r.min === r.max ? 'NT$' + r.min : 'NT$' + r.min + ' 起');
+return (p && p.livePrice ? '預估 ' : '') + (r.min === r.max ? 'NT$' + r.min : 'NT$' + r.min + ' 起') + (p && p.kuji ? '／抽' : '');
 }
 // ---------- 💴 現場定價（二手／現場挖寶／駿河屋）：價格是預估，客人喊單先選「最高能接受多少」 ----------
 // 上限選項每件都一樣：原價不加價／+50／+100／+150／自己出價（至少 +50）／多少都買（跟後端 member-api 的 liveCapSteps 一樣，要改兩邊一起改）
@@ -1958,6 +1959,61 @@ if(o.status === '已確認' && est && Number(o.price) !== est){
 return '<p class="my-row-dep is-paid">💴 預估 <s>NT$'+fmtNum(est)+'</s> → 現場 NT$'+fmtNum(o.price)+(Number(o.price) < est ? '（比預估便宜）' : '（在你的'+cap+'內）')+'</p>';
 }
 if(o.status === '待確認') return '<p class="my-row-dep">💴 現場定價：預估 NT$'+fmtNum(est || o.price)+'・你選的'+cap+'<br><span style="font-weight:500;">買到後會改成現場實際價格；超過上限就不買</span></p>';
+return '';
+}
+// ---------- 🎟 一番賞 ----------
+// 設定（存在商品 kuji 欄位）：{ p:[{ g:'A', n:'獎品名', k:['款式1',…], s:照片格 }], last:'最後賞名', ls:照片格 }
+function parseKujiCfg(raw){
+if(!raw) return null;
+var o = raw; if(typeof raw === 'string'){ try{ o = JSON.parse(raw); }catch(e){ return null; } }
+if(!o || !Array.isArray(o.p) || !o.p.length) return null;
+return { p: o.p.map(function(x){ return { g:String(x.g || ''), n:String(x.n || ''), k:Array.isArray(x.k) ? x.k.map(function(y){ return String(y || ''); }) : [], s:Number(x.s) || 0, ki:Array.isArray(x.ki) ? x.ki.map(function(u){ return /^https:\/\//.test(String(u || '')) ? String(u) : ''; }) : [] }; }).filter(function(x){ return x.g; }), last:String(o.last || ''), ls:Number(o.ls) || 0 };
+}
+var KUJI_NUM = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+function kujiNum(i){ return i >= 1 && i <= 20 ? KUJI_NUM.charAt(i - 1) : '(' + i + ')'; }
+function kujiKindLabel(pz, i){ var n = pz && pz.k[i - 1]; return n ? kujiNum(i) + ' ' + n : '第' + kujiNum(i) + '款'; }
+function kujiCfgOf(pid){
+if(!pid) return null;
+for(var i=0;i<PRODUCTS.length;i++){ if(PRODUCTS[i].id === pid) return PRODUCTS[i].kuji || null; }
+if(typeof adminProductsCache !== 'undefined'){ for(var j=0;j<adminProductsCache.length;j++){ if(adminProductsCache[j].id === pid) return parseKujiCfg(adminProductsCache[j].kuji); } }
+return null;
+}
+function kujiThumb(pz, i){ return (pz && pz.ki && pz.ki[i - 1]) || ''; }
+function kujiPrize(cfg, g){ if(!cfg) return null; for(var i=0;i<cfg.p.length;i++){ if(cfg.p[i].g === g) return cfg.p[i]; } return null; }
+function kujiGradeName(g){ return g === 'last' ? '最後賞' : (/賞$/.test(g) ? g : g + '賞'); }
+function kujiResultLabel(cfg, r){
+if(!r) return '';
+if(r.g === 'last') return '🏆 最後賞' + (cfg && cfg.last ? ' ' + cfg.last : '');
+var pz = kujiPrize(cfg, r.g);
+return kujiGradeName(r.g) + (pz && pz.n ? ' ' + pz.n : '') + (r.k ? '（' + kujiKindLabel(pz, r.k) + '）' : '');
+}
+function kujiJSON(v){ if(!v) return null; if(typeof v === 'object') return v; try{ return JSON.parse(v); }catch(e){ return null; } }
+function kujiPrefText(cfg, pref){
+pref = kujiJSON(pref) || {};
+var segs = [];
+(cfg ? cfg.p : []).forEach(function(pz){ if(pref[pz.g]) segs.push(kujiGradeName(pz.g) + kujiKindLabel(pz, pref[pz.g])); });
+return segs.join('、');
+}
+// 這筆一番賞喊單：想要的款＋抽到的結果（客人「我的喊單」、後台都用）
+function kujiOrderHTML(o, forAdmin){
+if(!o || o.kuji_pref == null) return '';
+var cfg = kujiCfgOf(o.product_id);
+var pref = kujiJSON(o.kuji_pref) || {}, res = kujiJSON(o.kuji_result);
+var pt = kujiPrefText(cfg, pref);
+var box = forAdmin ? 'margin:6px 0 0;padding:7px 9px;border-radius:10px;background:#F5F3FF;color:#5B21B6;font-size:12.5px;line-height:1.6;' : '';
+var cls = forAdmin ? '' : ' class="my-row-dep"';
+if(Array.isArray(res) && res.length){
+var n = 0;
+var lines = res.map(function(r){
+var pz = r.g !== 'last' ? kujiPrize(cfg, r.g) : null;
+var miss = pz && pz.k.length >= 2 && pref[r.g] && r.k && r.k !== pref[r.g];
+var th = pz && r.k ? kujiThumb(pz, r.k) : '';
+return (th ? '<img src="'+escAttr(th)+'" alt="" loading="lazy" style="width:34px;height:34px;border-radius:6px;object-fit:cover;vertical-align:middle;margin-right:6px;background:#fff;">' : '') + (r.g === 'last' ? '' : '第 ' + (++n) + ' 抽　') + escHtml(kujiResultLabel(cfg, r)) + (miss ? '<span style="font-weight:500;opacity:.8;">（想要的款現場沒有了）</span>' : '');
+});
+return '<p'+cls+' style="'+(forAdmin ? box : 'background:#F5F3FF;color:#5B21B6;')+'">🎟 抽到的結果：<br>' + lines.join('<br>') + '</p>';
+}
+if(o.status === '已確認') return '<p'+cls+' style="'+(forAdmin ? box + 'background:#FEF3C7;color:#92400E;' : 'background:#F5F3FF;color:#5B21B6;')+'">🎟 '+(forAdmin ? '已確認，還沒記抽到什麼（包貨前按「🎟 記抽到什麼」）' : '已抽到，抽到什麼會在這裡更新')+'</p>';
+if(o.status === '待確認') return '<p'+cls+' style="'+(forAdmin ? box : 'background:#F5F3FF;color:#5B21B6;')+'">🎟 一番賞 '+(Number(o.quantity) || 1)+' 抽・'+(pt ? '想要：'+escHtml(pt) : '不指定款式')+(forAdmin ? '' : '<br><span style="font-weight:500;">抽完會在這裡顯示你抽到什麼；現場沒有想要的款就隨機</span>')+'</p>';
 return '';
 }
 var PRODUCTS = [];
@@ -2191,7 +2247,7 @@ return loadProducts().then(function(){ try{ renderCategoryNav(); renderHome(); r
 async function loadProducts(){
 // 省流量＋安全：客人只下載「沒隱藏」的商品，而且只拿畫面用得到的欄位
 // （不會下載客訂商品的真實名稱、指定客人等內部資料）。萬一欄位名稱對不上，自動退回舊的讀法，不會讀不到商品。
-var PRODUCT_COLS = 'id,name,sub,cat,cat_label,also_cats,price,price_was,show_price_drop,stock_status,qty,spin,featured,live_zone_id,is_luxury,image_version,options,option_label,options2,option2_label,option_prices,option_photos,option_swap,pick_off,locked_options,is_addon,is_custom,is_hidden,is_private,listed_at,created_at,no_reward,buy_store,photo_slots,live_price';
+var PRODUCT_COLS = 'id,name,sub,cat,cat_label,also_cats,price,price_was,show_price_drop,stock_status,qty,spin,featured,live_zone_id,is_luxury,image_version,options,option_label,options2,option2_label,option_prices,option_photos,option_swap,pick_off,locked_options,is_addon,is_custom,is_hidden,is_private,listed_at,created_at,no_reward,buy_store,photo_slots,live_price,kuji';
 // 已關閉的限時連線專區，商品客人不用再下載（後台管理員照舊全部載入）。專區先讀，才知道哪些關了。
 await loadLiveZones();
 var closedZoneIds = isAdminHint() ? [] : LIVE_ZONES.filter(function(z){ return z && z.id && !z.is_open; }).map(function(z){ return String(z.id); });
@@ -2227,7 +2283,7 @@ if(res.error){ showError('商品讀取失敗：' + res.error.message); return; }
 LAST_PRODUCTS_LOAD = Date.now();
 // 隱藏中的商品客人看不到（只在後台顯示）
 PRODUCTS = res.data.filter(function(p){ return !p.is_hidden; }).map(function(p){
-return { id:p.id, name:p.name, sub:p.sub, cat:p.cat, catLabel:p.cat_label, alsoCats:parseAlsoCats(p.also_cats, p.cat), price:p.price, priceWas:Number(p.price_was) || 0, priceDrop:!!p.show_price_drop, stock:p.stock_status, qty:p.qty, spin:p.spin, featured:p.featured, liveZoneId:p.live_zone_id || null, isLuxury:!!p.is_luxury, imageVersion:p.image_version || 0, options:parseOptionList(p.options), optionLabel:p.option_label || '', options2:parseOptionList(p.options2), optionLabel2:p.option2_label || '', optionPrices:parseOptionPrices(p.option_prices, parseOptionList(p.options)), optionPhotos:parseOptionPhotos(p.option_photos), optionSwap:!!p.option_swap, pickOff:!!(p.pick_off && p.cat === 'gacha'), lockedOptions:Array.isArray(p.locked_options) ? p.locked_options.map(String) : [], createdAt:p.listed_at || p.created_at || '', buyStore:p.buy_store || '', noReward:!!p.no_reward, isAddon:!!p.is_addon, livePrice:!!p.live_price, isPrivate:!!p.is_private, isCustom:!!(p.is_custom || p.is_private), publicName:p.name, privateAccess:false };
+return { id:p.id, name:p.name, sub:p.sub, cat:p.cat, catLabel:p.cat_label, alsoCats:parseAlsoCats(p.also_cats, p.cat), price:p.price, priceWas:Number(p.price_was) || 0, priceDrop:!!p.show_price_drop, stock:p.stock_status, qty:p.qty, spin:p.spin, featured:p.featured, liveZoneId:p.live_zone_id || null, isLuxury:!!p.is_luxury, imageVersion:p.image_version || 0, options:parseOptionList(p.options), optionLabel:p.option_label || '', options2:parseOptionList(p.options2), optionLabel2:p.option2_label || '', optionPrices:parseOptionPrices(p.option_prices, parseOptionList(p.options)), optionPhotos:parseOptionPhotos(p.option_photos), optionSwap:!!p.option_swap, pickOff:!!(p.pick_off && p.cat === 'gacha'), lockedOptions:Array.isArray(p.locked_options) ? p.locked_options.map(String) : [], createdAt:p.listed_at || p.created_at || '', buyStore:p.buy_store || '', noReward:!!p.no_reward, isAddon:!!p.is_addon, livePrice:!!p.live_price, kuji:parseKujiCfg(p.kuji), isPrivate:!!p.is_private, isCustom:!!(p.is_custom || p.is_private), publicName:p.name, privateAccess:false };
 });
 rememberImageVersions(PRODUCTS);
 PRIVATE_IDS = {};
@@ -4144,6 +4200,7 @@ var dep = (total && paidAmt >= total)
 ? (needDep ? '<span class="adm-p-st is-dep">💰未付訂</span>' : '<span class="adm-p-st is-ok">💰已付訂</span>')
 : (paidAmt > 0 ? '<span class="adm-p-st is-ok">💳已預付</span>' : ''));
 var actions = '';
+var isKuji = o.kuji_pref != null;
 if(o.status === '待確認'){
 actions = (needDep ? '<input type="number" min="0" class="admin-deposit-input adm-p-dep" data-order-id="'+o.id+'" placeholder="訂金 '+Math.round(total/2)+'">' : '')
 + '<button type="button" class="admin-confirm-btn adm-p-btn is-ok" data-order-id="'+o.id+'">確認</button>';
@@ -4152,7 +4209,7 @@ actions += orderRandomBtnHTML(o, 'adm-p-btn is-rand', '');
 actions += orderSwapBtnHTML(o);
 if(o.status === '待確認' && Number(o.quantity) > 1) actions += '<button type="button" class="admin-partial-btn adm-p-btn is-ok" data-order-id="'+o.id+'" data-qty="'+o.quantity+'">部分確認</button>';
 if(o.status === '已確認'){
-actions = costChipHTML(o) + '<button type="button" class="admin-unconfirm-btn adm-p-undo" data-order-id="'+o.id+'">退回</button>' + actions;
+actions = costChipHTML(o) + '<button type="button" class="admin-unconfirm-btn adm-p-undo" data-order-id="'+o.id+'">退回</button>' + (isKuji ? '<button type="button" class="adm-kuji-edit adm-p-btn is-ok" data-order-id="'+o.id+'">'+(o.kuji_result ? '✏️ 改結果' : '🎟 記抽到什麼')+'</button>' : '') + actions;
 }
 actions += orderMoveZoneBtnHTML(o, 'adm-p-btn is-move');
 actions += '<button type="button" class="admin-cancel-btn adm-p-btn is-x" data-order-id="'+o.id+'">缺貨</button>';
@@ -4165,10 +4222,162 @@ return '<div class="adm-p-row">'
 + '<div class="adm-p-row-top"><span class="adm-p-idx">'+(idx+1)+'</span><span class="adm-p-nick">'+escHtml(o._nick)+'</span><span class="adm-p-rq">×'+q+'</span>'+st+dep+rand
 + '<span class="adm-p-time">'+formatDate(o.created_at)+'</span></div>'
 + invTagHTML(o)
++ kujiOrderHTML(o, true)
 + '<div class="adm-p-acts">'+actions+'</div>'
 + invPickHTML(o)
 + '</div>';
 }
+// ---------- 🎟 一番賞開抽（後台）：照喊單先後，一抽一抽點抽到的賞別 ----------
+// 進度存在這台手機（不小心關掉也不會不見），按「完成」才送出：抽到的確認、沒抽到的取消
+function kujiDrawOrders(pid){
+var list = [];
+(adminGroupsCache || []).forEach(function(g){ (g.openOrders || []).forEach(function(o){ if(o.product_id === pid && o.status === '待確認' && !o.settlement_id && o.kuji_pref != null) list.push(Object.assign({ _nick: g.nickname || '客人' }, o)); }); });
+list.sort(function(a, b){ return String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id).localeCompare(String(b.id)); });
+return list;
+}
+function openKujiDraw(pid){
+var cfg = kujiCfgOf(pid);
+if(!cfg){ alert('找不到這件商品的一番賞設定'); return; }
+var orders = kujiDrawOrders(pid);
+if(!orders.length){ alert('這件一番賞沒有待確認的喊單'); return; }
+var slots = [];
+orders.forEach(function(o){ var q = Number(o.quantity || 1); for(var j=1;j<=q;j++) slots.push({ o: o, j: j, q: q }); });
+var KEY = 'kujiDraw:' + pid, st = { seq: [], last: '' };
+try{ var sv = JSON.parse(localStorage.getItem(KEY) || 'null'); if(sv && Array.isArray(sv.seq)) st = sv; }catch(e){}
+// 存的進度跟現在的喊單對不起來（有人取消、改了）→ 只留還對得上的
+st.seq = st.seq.filter(function(x, i){ return slots[i] && slots[i].o.id === x.oid; });
+if(st.last && !st.seq.some(function(x){ return x.oid === st.last; })) st.last = '';
+var pname = orders[0].product_name || '一番賞', openG = '';
+var ov = document.createElement('div');
+ov.className = 'cm-ov';
+ov.innerHTML = '<div class="cm-box" style="max-height:96vh;"></div>';
+document.body.appendChild(ov);
+var box = ov.querySelector('.cm-box');
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){} }
+function prefOf(o){ return kujiJSON(o.kuji_pref) || {}; }
+function render(){
+var cur = slots[st.seq.length] || null;
+var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><p style="margin:0;font-size:16px;font-weight:900;">🎟 開抽・'+escHtml(pname)+'</p><button type="button" data-k="close" style="border:none;background:#F3F4F6;border-radius:999px;padding:6px 12px;font-weight:800;font-family:var(--font-body);">關閉</button></div>'
++ '<p style="margin:4px 0 10px;font-size:12.5px;color:var(--muted);">照喊單先後分配，已抽 <b>'+st.seq.length+'</b>／共 '+slots.length+' 抽。關掉不會不見，按「完成」才會送出。</p>';
+if(cur){
+var pf = prefOf(cur.o), pt = kujiPrefText(cfg, pf);
+h += '<div style="background:#F5F3FF;border:1.5px solid #C4B5FD;border-radius:14px;padding:10px 12px;margin:0 0 10px;">'
++ '<p style="margin:0;font-size:15px;font-weight:900;color:#4C1D95;">第 '+(st.seq.length+1)+' 抽 → '+escHtml(cur.o._nick)+'<span style="font-size:12.5px;font-weight:700;">（這位的第 '+cur.j+'／'+cur.q+' 抽）</span></p>'
++ '<p style="margin:2px 0 0;font-size:13px;color:#5B21B6;">'+(pt ? '想要：'+escHtml(pt) : '不指定款式')+'</p></div>'
++ '<p style="margin:0 0 6px;font-size:13px;font-weight:800;">抽到哪一賞？</p>'
++ '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'
++ cfg.p.map(function(pz){ var on = openG === pz.g; return '<button type="button" data-g="'+escAttr(pz.g)+'" style="border:'+(on ? '2px solid #6D28D9' : '1px solid #DDD6FE')+';background:'+(on ? '#EDE9FE' : '#fff')+';border-radius:12px;padding:10px 6px;font-family:var(--font-body);text-align:center;"><b style="font-size:17px;color:#4C1D95;">'+escHtml(kujiGradeName(pz.g))+'</b><span style="display:block;font-size:11.5px;color:var(--muted);line-height:1.3;">'+escHtml(pz.n)+(pz.k.length >= 2 ? '・選款' : '')+'</span></button>'; }).join('')
++ '</div>';
+var oz = openG ? kujiPrize(cfg, openG) : null;
+if(oz && oz.k.length >= 2){
+var want = Number(pf[oz.g]) || 0;
+h += '<div style="margin:10px 0 0;background:#FAFAFF;border:1px dashed #C4B5FD;border-radius:12px;padding:10px;">'
++ '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#4C1D95;">'+escHtml(kujiGradeName(oz.g))+' 拿了哪一款？'+(want ? '<span style="color:#B45309;">（客人想要 '+escHtml(kujiKindLabel(oz, want))+'，沒有就選別的）</span>' : '')+'</p>'
++ '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">'
++ oz.k.map(function(n, i){ var w = want === i + 1, th = kujiThumb(oz, i + 1); return '<button type="button" data-kind="'+(i+1)+'" style="border:'+(w ? '2.5px solid #D97706' : '1px solid #DDD6FE')+';background:'+(w ? '#FEF3C7' : '#fff')+';border-radius:10px;padding:4px;font-size:13px;font-weight:800;font-family:var(--font-body);display:flex;flex-direction:column;align-items:center;gap:2px;">'+(th ? '<img src="'+escAttr(th)+'" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#F3F4F6;pointer-events:none;">' : '')+'<span>'+(w ? '★ ' : '')+escHtml(kujiKindLabel(oz, i+1))+'</span></button>'; }).join('')
++ '<button type="button" data-kind="0" style="border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 6px;font-size:13px;font-family:var(--font-body);color:var(--muted);">不記款式</button>'
++ '</div></div>';
+}
+} else {
+h += '<p style="background:#DCFCE7;color:#166534;border-radius:12px;padding:10px;font-weight:800;font-size:14px;margin:0 0 10px;">✓ 喊的 '+slots.length+' 抽都抽完了，按下面「完成」送出</p>';
+}
+if(st.seq.length){
+var lastOwner = slots[st.seq.length - 1].o;
+h += '<div style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap;">'
++ '<button type="button" data-k="undo" style="border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-weight:800;font-family:var(--font-body);">↩ 復原上一抽</button>'
++ (cfg.last ? '<button type="button" data-k="last" style="border:'+(st.last ? '2px solid #D97706' : '1px solid #FDE68A')+';background:'+(st.last ? '#FEF3C7' : '#FFFBEB')+';border-radius:999px;padding:8px 14px;font-weight:800;font-family:var(--font-body);color:#92400E;">🏆 '+(st.last ? '最後賞已給 '+escHtml((slots.filter(function(x){ return x.o.id === st.last; })[0] || {o:{_nick:''}}).o._nick)+'（再按取消）' : '抽到最後賞了 → 給 '+escHtml(lastOwner._nick))+'</button>' : '')
++ '</div>';
+h += '<div style="margin:12px 0 0;border-top:1px solid var(--line);padding-top:8px;max-height:30vh;overflow:auto;">'
++ st.seq.map(function(x, i){ return { x: x, i: i }; }).reverse().map(function(y){ return '<p style="margin:0;padding:4px 0;font-size:13px;border-bottom:1px dashed #eee;"><b>第 '+(y.i+1)+' 抽</b>　'+escHtml(slots[y.i].o._nick)+'　'+escHtml(kujiResultLabel(cfg, y.x.r))+'</p>'; }).join('')
++ '</div>';
+}
+var left = slots.length - st.seq.length;
+if(left > 0 && st.seq.length) h += '<button type="button" data-k="keep" style="display:block;width:100%;margin:14px 0 0;border:none;border-radius:999px;padding:13px;background:#6D28D9;color:#fff;font-size:15px;font-weight:900;font-family:var(--font-body);">📦 先送出抽到的 '+st.seq.length+' 抽<span style="display:block;font-size:12px;font-weight:700;opacity:.9;">剩下 '+left+' 抽留著，下一家繼續抽</span></button>';
+h += '<button type="button" data-k="done" style="display:block;width:100%;margin:'+(left > 0 && st.seq.length ? '8px' : '14px')+' 0 0;border:none;border-radius:999px;padding:13px;background:#111827;color:#fff;font-size:15px;font-weight:900;font-family:var(--font-body);">✓ 完成'+(left > 0 ? '（沒抽到的 '+left+' 抽取消）' : '送出')+'</button>';
+box.innerHTML = h;
+}
+function record(r){
+var cur = slots[st.seq.length]; if(!cur) return;
+st.seq.push({ oid: cur.o.id, r: r }); openG = ''; save(); render();
+}
+ov.addEventListener('click', async function(e){
+var b = e.target.closest ? e.target.closest('button') : null;
+if(!b) return;
+var k = b.getAttribute('data-k');
+if(k === 'close'){ ov.remove(); return; }
+if(b.hasAttribute('data-g')){
+var g = b.getAttribute('data-g'), pz = kujiPrize(cfg, g);
+if(pz && pz.k.length >= 2){ openG = openG === g ? '' : g; render(); return; }
+record({ g: g }); return;
+}
+if(b.hasAttribute('data-kind')){ var kn = Number(b.getAttribute('data-kind')) || 0; record(kn ? { g: openG, k: kn } : { g: openG }); return; }
+if(k === 'undo'){ st.seq.pop(); st.last = ''; save(); render(); return; }   // 最後賞跟著最後一抽，復原就一起拿掉
+if(k === 'last'){ st.last = st.last ? '' : slots[st.seq.length - 1].o.id; save(); render(); return; }
+if(k === 'done'){ await finish(false); }
+if(k === 'keep'){ await finish(true); }
+});
+async function finish(keepRest){
+var by = {}; orders.forEach(function(o){ by[o.id] = []; });
+st.seq.forEach(function(x){ if(by[x.oid]) by[x.oid].push(x.r); });
+if(st.last && by[st.last]) by[st.last].push({ g: 'last' });
+var got = 0, lines = orders.map(function(o){ var n = by[o.id].filter(function(r){ return r.g !== 'last'; }).length; got += n; var q = Number(o.quantity || 1); return o._nick + '：' + n + '／' + q + ' 抽' + (n < q ? (keepRest ? '（剩 ' + (q - n) + ' 抽留著下一家抽）' : n === 0 ? '（整筆取消）' : '（沒抽到的 ' + (q - n) + ' 抽取消）') : ''); });
+if(!window.confirm('要送出嗎？\n\n' + lines.join('\n') + (st.last ? '\n🏆 最後賞：' + (orders.filter(function(o){ return o.id === st.last; })[0] || {})._nick : '') + '\n\n抽到的會確認，客人「我的喊單」會看到抽到什麼。')) return;
+var c = {};
+if(got > 0){
+c = await openCostModal({ isLive: !!orders[0].is_live_limited, productId: pid, name: pname, variant: '一番賞', qty: got, sell: Number(orders[0].price || 0) * got });
+if(!c) return;
+}
+var done = 0, fail = [];
+for(var i=0;i<orders.length;i++){
+var o = orders[i];
+if(keepRest && !by[o.id].length) continue;   // 這家沒抽到這位：整筆留著，下一家再抽
+box.innerHTML = '<p style="font-weight:800;">送出中… '+(i+1)+' / '+orders.length+'</p>';
+try{
+var r = await callMemberApi('admin-kuji-finish', Object.assign({ orderId: o.id, results: by[o.id], keepRest: !!keepRest }, costPayload(c)));
+if(r && r.confirmed){ invMarkConfirmed(o.id); invAutoStock([[o, r.confirmed]]); }
+done++;
+}catch(err){ fail.push(o._nick + '：' + err.message); }
+}
+if(!fail.length){ try{ localStorage.removeItem(KEY); }catch(e){} }
+ov.remove();
+if(fail.length) alert('有 ' + fail.length + ' 筆沒送出成功：\n' + fail.join('\n') + '\n\n重新整理後再按一次「開抽」，已經送出的不會重複。');
+else showToast('🎟 開抽完成：' + done + ' 筆');
+await loadAdminGroups();
+}
+render();
+}
+// 已確認的一番賞：改抽到的結果（記錯了）
+function openKujiEdit(oid){
+var o = findAdminOrder(oid); if(!o) return;
+var cfg = kujiCfgOf(o.product_id); if(!cfg){ alert('找不到這件商品的一番賞設定'); return; }
+var res = kujiJSON(o.kuji_result) || [], draws = res.filter(function(r){ return r.g !== 'last'; }), q = Number(o.quantity || 1);
+var hasLast = res.some(function(r){ return r.g === 'last'; });
+var opts = [];
+cfg.p.forEach(function(pz){ if(pz.k.length >= 2){ opts.push({ v: pz.g + '|0', t: kujiGradeName(pz.g) + ' ' + pz.n + '（不記款）' }); pz.k.forEach(function(n, i){ opts.push({ v: pz.g + '|' + (i+1), t: kujiGradeName(pz.g) + ' ' + kujiKindLabel(pz, i+1) }); }); } else opts.push({ v: pz.g + '|0', t: kujiGradeName(pz.g) + ' ' + pz.n }); });
+var ov = document.createElement('div');
+ov.className = 'cm-ov';
+var rows = '';
+for(var i=0;i<q;i++){ var r = draws[i] || {}, cv = r.g ? r.g + '|' + (r.k || 0) : ''; rows += '<label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;font-size:13px;font-weight:800;">第 '+(i+1)+' 抽<select class="kje" style="flex:1;padding:8px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-family:var(--font-body);"><option value="">（請選）</option>'+opts.map(function(x){ return '<option value="'+escAttr(x.v)+'"'+(x.v === cv ? ' selected' : '')+'>'+escHtml(x.t)+'</option>'; }).join('')+'</select></label>'; }
+ov.innerHTML = '<div class="cm-box"><p style="margin:0 0 4px;font-size:16px;font-weight:900;">✏️ 改抽到的結果</p><p style="margin:0 0 10px;font-size:12.5px;color:var(--muted);">'+escHtml(o._nick)+'・'+escHtml(o.product_name)+'・'+q+' 抽</p>'+rows
++ (cfg.last ? '<label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px;font-weight:800;"><input type="checkbox" id="kjeLast"'+(hasLast ? ' checked' : '')+' style="width:18px;height:18px;">🏆 這位也拿到最後賞</label>' : '')
++ '<button type="button" id="kjeSave" class="btn btn--primary btn--full" style="margin-top:8px;">儲存</button><button type="button" id="kjeClose" class="btn btn--full" style="margin-top:8px;">取消</button></div>';
+document.body.appendChild(ov);
+ov.querySelector('#kjeClose').onclick = function(){ ov.remove(); };
+ov.querySelector('#kjeSave').onclick = async function(){
+var out = [], sels = ov.querySelectorAll('.kje');
+for(var i=0;i<sels.length;i++){ if(!sels[i].value){ alert('第 '+(i+1)+' 抽還沒選'); return; } var sp = sels[i].value.split('|'); out.push(Number(sp[1]) ? { g: sp[0], k: Number(sp[1]) } : { g: sp[0] }); }
+var lb = ov.querySelector('#kjeLast'); if(lb && lb.checked) out.push({ g: 'last' });
+this.disabled = true;
+try{ await callMemberApi('admin-kuji-edit', { orderId: oid, results: out }); ov.remove(); showToast('已改好'); await loadAdminGroups(); }
+catch(err){ this.disabled = false; alert('儲存失敗：' + err.message); }
+};
+}
+document.addEventListener('click', function(e){
+var b = e.target && e.target.closest ? e.target.closest('.adm-kuji-draw, .adm-kuji-edit') : null;
+if(!b) return;
+if(b.classList.contains('adm-kuji-draw')) openKujiDraw(b.getAttribute('data-pid'));
+else openKujiEdit(b.getAttribute('data-order-id'));
+});
 function pLatestOf(P){ var t = ''; P.variants.forEach(function(V){ V.orders.forEach(function(o){ if(String(o.created_at || '') > t) t = String(o.created_at || ''); }); }); return t; }
 function adminPurchaseListHTML(groups){
 var zoneIds = {};
@@ -4210,6 +4419,7 @@ return '<div class="adm-p-item'+(adminPurchaseFolded[pk] ? ' is-folded' : '')+'"
 + '<button type="button" class="adm-p-fold" data-pk="'+escAttr(pk)+'"><span class="f-close">收起 ▲</span><span class="f-open">展開 ▼</span></button>'
 + '<div class="adm-p-body">'
 + (P.productId ? '<div class="inv-bar">'+invSummaryHTML(P.productId)+'<button type="button" class="inv-open" data-pid="'+escAttr(P.productId)+'">📦 記庫存</button></div>' : '')
++ (P.productId && kujiCfgOf(P.productId) ? (function(){ var wq = 0; P.variants.forEach(function(V){ V.orders.forEach(function(o){ if(o.status === '待確認') wq += Number(o.quantity || 1); }); }); return '<button type="button" class="adm-kuji-draw" data-pid="'+escAttr(P.productId)+'" style="display:block;width:100%;margin:6px 0 8px;border:none;border-radius:12px;padding:11px;background:#6D28D9;color:#fff;font-size:15px;font-weight:900;font-family:var(--font-body);">🎟 開抽（待抽 '+wq+' 抽）</button>'; })() : '')
 + buyStoreSelectHTML(P)
 + P.variants.map(function(V){
 var pendingIds = V.orders.filter(function(o){ return o.status === '待確認' && !orderNeedsDeposit(o); }).map(function(o){ return o.id; });
@@ -4488,6 +4698,7 @@ return '<div class="adm-row" data-ok="'+(o.status==='已確認'?'1':'0')+'" data
 + '<div class="order-body"><p class="order-product">'+o.product_name+'<span class="sub">'+(o.variant||'')+' ×'+o.quantity+'</span></p>'
 + '<div class="adm-o-right"><span class="order-price">'+((selfRow && selfC == null) ? '<span style="color:#B91C1C;font-size:12px;font-weight:800;">成本未記</span>' : total ? calcChipHTML(calcGKey, o.id+'-full', total, o.product_name+(o.variant ? '（'+o.variant+'）' : '')+(o.quantity > 1 ? ' ×'+o.quantity : ''), 'NT$'+total) : '—')+'</span>'+(o.product_id ? (function(){ var ou = orderThumbUrl(o), si = adminSmallImg(o.product_id); var useSmall = ou === si.full; return '<img class="adm-o-thumb" src="'+escAttr(useSmall ? si.src : ou)+'" data-full="'+escAttr(ou)+'" alt="" loading="lazy" onclick="openProductGallery(\''+o.product_id+'\', this.getAttribute(\'data-full\') || this.src)" onerror="if(thumbImgFail(this))return;this.remove();">'; })() : '')+'</div></div>'
 + '<p class="order-time">喊單 '+formatDate(o.created_at)+'</p>'
++ kujiOrderHTML(o, true)
 + selfCostLineHTML(o)
 + (o.admin_note ? '<p class="adm-rand-note">'+(/^後台幫您加/.test(o.admin_note) ? '➕ ' : '🔄 ')+escHtml(o.admin_note)+'</p>' : '')
 + invTagHTML(o)
@@ -9200,6 +9411,9 @@ out.buyStore = String(it.buyStore || '').trim().slice(0, 20);
 out.luxury = !!it.luxury;
 // 💴 現場定價：匯入檔有寫 livePrice，或名稱有【現場挖寶】、在哪買是駿河屋 → 自動打開
 out.livePrice = (it.livePrice === undefined || it.livePrice === null) ? (/現場挖寶/.test(out.name) || /駿河屋/.test(out.buyStore)) : !!it.livePrice;
+// 🎟 一番賞設定（圖鑑帶過來的）：賞別、款式、照片格
+out.kuji = parseKujiCfg(it.kuji);
+if(out.kuji) out.livePrice = false;
 out.options = toOptArr(it.options);
 out.optionLabel = out.options.length ? (String(it.optionLabel || '').trim() || '款式') : '';
 out.options2 = toOptArr(it.options2);
@@ -9320,7 +9534,7 @@ return '<div class="imp-row'+(x.sel ? '' : ' is-off')+'" data-i="'+i+'">'
 ? '<small>🖼️ 只補照片'+(x.product ? '・要補 '+x.adds.length+' 張' : '')+'</small>'
 + (x.adds.length ? '<small>'+escHtml(x.adds.map(function(a){ return a.opt || a.label; }).join('、'))+'</small>' : '')
 : x.general
-? '<small>🛍️ '+escHtml(x.category)+(x.luxury ? '・🏷️ 特選商品' : '')+(x.livePrice ? '・💴 現場定價' : '')+(x.buyStore ? '・📍 '+escHtml(x.buyStore)+'（只有後台看得到）' : '')+'</small>'
+? '<small>🛍️ '+escHtml(x.category)+(x.luxury ? '・🏷️ 特選商品' : '')+(x.livePrice ? '・💴 現場定價' : '')+(x.kuji ? '・🎟 一番賞 '+x.kuji.p.length+' 種賞' : '')+(x.buyStore ? '・📍 '+escHtml(x.buyStore)+'（只有後台看得到）' : '')+'</small>'
 + '<small>日幣原價 '+(x.jpy ? '¥'+fmtNum(x.jpy)+(x.tax ? '（'+escHtml(x.tax)+'）' : '') : '？')+' → '+(x.base ? 'NT$'+x.base : '<b style="color:#B26A00;">台幣之後手動填（會先隱藏）</b>')+'</small>'
 + (x.options.length ? '<small>'+escHtml(x.optionLabel)+'：'+x.options.map(function(o){ return escHtml(o)+(x.optionJpy[o] ? ' ¥'+fmtNum(x.optionJpy[o])+(x.optionPrices[o] ? '→NT$'+x.optionPrices[o] : '') : ''); }).join('、')+'</small>' : '')
 + (x.fx ? '<small>（匯率 '+x.fx.rate+' × 倍數 '+x.fx.mult+' 自動換算）</small>' : '')
@@ -9524,7 +9738,7 @@ optionLabel: x.optionLabel, options: x.options.join(', '),
 optionLabel2: x.optionLabel2, options2: x.options2.join(', '),
 optionPrices: Object.keys(x.optionPrices).length ? JSON.stringify(x.optionPrices) : '',
 optionJpy: Object.keys(x.optionJpy || {}).length ? JSON.stringify(x.optionJpy) : '',
-optionSwap: !!x.optionSwap, livePrice: !!x.livePrice,
+optionSwap: !!x.optionSwap, livePrice: !!x.livePrice, kuji: x.kuji ? JSON.stringify(x.kuji) : '',
 fxRate: x.jpy ? (x.rate || (ADMIN_FX ? ADMIN_FX.rate : '')) : '', multiplier: x.jpy ? (x.mult || importMult() || '') : ''
 }));
 } else {
@@ -10881,6 +11095,39 @@ function adminNoteHeadHTML(p){
 var n = String(p.admin_note || '').trim(); if(!n) return '';
 return '<p class="adm-prod-note" data-product-id="'+escAttr(p.id)+'" style="margin:3px 0 0;font-size:11.5px;color:#3730A3;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🔒 '+escHtml(n.split('\n')[0])+'</p>';
 }
+// 🎟 一番賞設定：一行一賞「A｜獎品名」，可以選款的「F｜束口袋｜款式1／款式2／…」（只寫「6種」也可以），最後一行「最後賞｜獎品名」
+function kujiToText(cfg){
+if(!cfg) return '';
+return cfg.p.map(function(pz){ return pz.g + '｜' + pz.n + (pz.k.length >= 2 ? '｜' + (pz.k.every(function(x){ return !x; }) ? pz.k.length + '種' : pz.k.map(function(x, i){ return kujiNum(i + 1) + x; }).join('／')) : ''); }).join('\n')
++ (cfg.last ? '\n最後賞｜' + cfg.last : '');
+}
+function kujiFromText(text, old){
+var out = { p: [], last: '' }, seen = {};
+String(text || '').split(/\n/).forEach(function(line){
+var seg = line.split(/[｜|]/).map(function(x){ return x.trim(); });
+if(!seg[0]) return;
+var g = seg[0].replace(/賞$/, '').trim();
+if(/^(最後|last|ラストワン|ラスト)$/i.test(g)){ out.last = seg[1] || ''; return; }
+if(!g || seen[g]) return; seen[g] = 1;
+var k = [];
+if(seg[2]){ var m = seg[2].match(/^(\d+)\s*種$/); k = m ? new Array(Math.min(30, Number(m[1]))).fill('') : seg[2].split(/[／\/]/).map(function(x){ return x.replace(/^[①-⑳]\s*/, '').trim(); }); }
+var o = { g: g.slice(0, 8), n: (seg[1] || '').slice(0, 60), k: k.length >= 2 ? k.slice(0, 30) : [] };
+var op = kujiPrize(old, o.g); if(op && op.s) o.s = op.s;
+out.p.push(o);
+});
+if(!out.p.length) return null;
+if(old && old.ls) out.ls = old.ls;
+return out;
+}
+function adminKujiBoxHTML(p){
+var cfg = parseKujiCfg(p.kuji);
+return '<details class="adm-kuji-box"'+(cfg ? ' open' : '')+' style="margin:0 0 10px;background:#F5F3FF;border:1px solid #DDD6FE;border-radius:12px;padding:8px 10px;">'
++ '<summary style="font-size:13px;font-weight:800;color:#5B21B6;cursor:pointer;">🎟 一番賞設定'+(cfg ? '（'+cfg.p.length+' 種賞）' : '（不是一番賞就不用填）')+'</summary>'
++ '<p style="font-size:12px;color:#5B21B6;margin:6px 0;line-height:1.6;">一行一賞：<b>A｜貓咪老師 加濕器</b>；抽到可以選款的：<b>F｜束口袋｜①綠／②黃／③橘</b>（不知道名字寫「6種」就好，客人看照片號碼選）；最後一行 <b>最後賞｜土鍋</b>。價格欄填「每抽」的價格。清空＝不是一番賞。</p>'
++ '<textarea class="gate-input admin-kuji-input" data-product-id="'+escAttr(p.id)+'" rows="'+Math.min(14, Math.max(4, (cfg ? cfg.p.length + 2 : 4)))+'" placeholder="A｜獎品名&#10;F｜獎品名｜6種&#10;最後賞｜獎品名" style="margin:0;font-size:13px;line-height:1.5;white-space:pre-wrap;">'+escHtml(kujiToText(cfg))+'</textarea>'
++ '<p style="font-size:11.5px;color:var(--muted);margin:4px 0 0;">改好按下面的「儲存」</p>'
++ '</details>';
+}
 function adminNoteBoxHTML(p){
 var n = String(p.admin_note || '');
 return '<details class="adm-note-box"'+(n ? ' open' : '')+' style="margin:10px 0 0;background:#EEF2FF;border-radius:12px;padding:8px 10px;">'
@@ -10937,6 +11184,7 @@ return '<div class="order-card adm-prod'+(isOpen?' is-open':'')+'" data-product-
 + priceCheckHTML('row-'+p.id)
 + adminOptionsEditorHTML('row-'+p.id, p.option_label || '', p.options || '', p.option2_label || '', p.options2 || '', p.option_prices || '', p.option_photos || '', !!p.option_swap)
 + '<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:700;color:var(--text-dark);margin:0 0 10px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:10px;"><input type="checkbox" class="admin-live-input" data-product-id="'+p.id+'"'+(p.live_price ? ' checked' : '')+' style="width:18px;height:18px;flex-shrink:0;margin-top:1px;"><span>💴 現場定價（二手／現場挖寶／駿河屋）<small style="display:block;font-weight:500;color:var(--muted);">價格顯示成「預估」，客人喊單要先選上限；確認時填的實際日幣會變成這筆的售價，超過上限自動沒買</small></span></label>'
++ adminKujiBoxHTML(p)
 + '<button type="button" class="btn btn--dark btn--full admin-save-info-btn" data-product-id="'+p.id+'" style="margin-bottom:10px;">儲存商品資訊</button>'
 + adminPrivatePanelHTML(p)
 + adminAreaSelectHTML(p)
@@ -11843,8 +12091,16 @@ var optPayload = readAdminOptionEditor(optEd);
 var jpyPayload = readJpyBox('row-'+productId, optPayload.options);
 var liveIn = document.querySelector('.admin-live-input[data-product-id="'+productId+'"]');
 var livePayload = liveIn ? { livePrice: !!liveIn.checked } : {};
+var kujiIn = document.querySelector('.admin-kuji-input[data-product-id="'+productId+'"]');
+if(kujiIn){
+var kOld = parseKujiCfg(cachedP && cachedP.kuji), kNew = kujiIn.value.trim() ? kujiFromText(kujiIn.value, kOld) : null;
+if(kujiIn.value.trim() && !kNew){ alert('一番賞設定看不懂，請照「A｜獎品名」一行一賞填寫'); btn.disabled = false; btn.textContent = oldText; return; }
+livePayload.kuji = kNew ? JSON.stringify(kNew) : '';
+if(kNew) livePayload.livePrice = false;
+}
 await callMemberApi('admin-update-product-info', Object.assign({ productId: productId, name: name, sub: subInput.value.trim(), price: price, renameOrders: renameOrders }, optPayload, jpyPayload, livePayload));
-if(cachedP && liveIn) cachedP.live_price = !!liveIn.checked;
+if(cachedP && liveIn) cachedP.live_price = livePayload.livePrice !== undefined ? livePayload.livePrice : !!liveIn.checked;
+if(cachedP && livePayload.kuji !== undefined) cachedP.kuji = livePayload.kuji || null;
 var autoLux = false;
 if((jpyPayload.jpyPrice || jpyPayload.optionJpy) && luxuryByMult(jpyPayload.multiplier) && !(cachedP && cachedP.is_luxury)){
 try{
@@ -12413,6 +12669,7 @@ return '<article class="card'+(PICK_SEL.indexOf(p.id) !== -1 ? ' is-picked' : ''
 + (p.isLuxury ? '<span class="type-chip" style="margin-left:4px;background:#1B1E27;color:#E9C46A;border-color:#1B1E27;">🏷️ 特選商品</span>' : '')
 + (isAddonProduct(p) ? '<span class="type-chip" style="margin-left:4px;background:#E0F2FE;color:#075985;border-color:#E0F2FE;">🛒 加購商品</span>' : '')
 + (p.livePrice ? '<span class="type-chip" style="margin-left:4px;background:#FEF3C7;color:#92400E;border-color:#FEF3C7;">💴 現場定價</span>' : '')
++ (p.kuji ? '<span class="type-chip" style="margin-left:4px;background:#EDE9FE;color:#5B21B6;border-color:#EDE9FE;">🎟 一番賞</span>' : '')
 + (p.isPrivate ? '<span class="type-chip" style="margin-left:4px;background:#EFE7FF;color:#6D3FD1;border-color:#EFE7FF;">🔒 客訂</span>' : (p.isCustom ? '<span class="type-chip" style="margin-left:4px;background:#EFE7FF;color:#6D3FD1;border-color:#EFE7FF;">✨ 客訂</span>' : ''))
 + '<h3 class="card-title">' + p.name + (cardShowsSub(p) ? '<span class="sub">' + p.sub + '</span>' : '') + '</h3>'
 + ((p.options || []).length && !(p.isPrivate && !p.privateAccess) ? '<p style="margin:2px 0 4px;font-size:11.5px;color:var(--muted);">'+[[p.options,p.optionLabel],[p.options2,p.optionLabel2]].filter(function(x){ return (x[0]||[]).length; }).map(function(x){ return x[0].length+'種'+escHtml(x[1] || '規格'); }).join('・')+'可選</p>' : '')
@@ -12948,7 +13205,7 @@ if(e.target === ov || (e.target.closest && e.target.closest('.addon-done'))){ ov
 if(e.target.closest && e.target.closest('.addon-skip')){ addonSheetOff = true; ov.remove(); return; }
 var b = e.target.closest ? e.target.closest('.addon-add') : null; if(!b || b.disabled) return;
 var p = productByIdC(b.getAttribute('data-pid')); if(!p) return;
-if(b.getAttribute('data-opt') === '1' || p.livePrice){ ov.remove(); openOrderModal(p); return; }
+if(b.getAttribute('data-opt') === '1' || p.livePrice || p.kuji){ ov.remove(); openOrderModal(p); return; }
 b.disabled = true; b.textContent = '加購中…';
 try{
 await callMemberApi('submit-order', { product_id: p.id, product_name: p.name, variant: p.sub || '', quantity: 1, price: p.price });
@@ -12991,6 +13248,46 @@ paintEx();
 if(!orderModalCapExtra){ try{ ex.focus(); }catch(e){} }
 }
 }
+var orderModalKujiPref = {}, orderModalKujiAgree = false;
+// 🎟 一番賞：喊單視窗＝選抽數（下面的 −／＋）＋可選款的賞先選想要第幾款＋勾同意
+function renderOrderModalKuji(){
+var box = document.getElementById('orderModalKuji');
+if(!box) return;
+var p = orderModalProduct, cfg = p && p.kuji;
+if(!cfg){ box.style.display = 'none'; box.innerHTML = ''; return; }
+box.style.display = 'block';
+var picks = cfg.p.filter(function(pz){ return pz.k.length >= 2; });
+box.innerHTML = '<div style="background:#F5F3FF;border:1px solid #DDD6FE;border-radius:14px;padding:12px;margin:0 0 12px;">'
++ '<p style="margin:0 0 2px;font-size:13.5px;font-weight:800;color:#5B21B6;">🎟 一番賞・每抽 NT$'+fmtNum(p.price)+'</p>'
++ '<p style="margin:0 0 8px;font-size:12.5px;color:#5B21B6;">隨機抽，不能指定抽到哪一賞。抽到可以選款的賞，照你下面選的幫你挑；現場沒有那款就隨機，不另外通知。</p>'
++ '<div style="font-size:12.5px;color:#4C1D95;background:#fff;border-radius:10px;padding:8px 10px;line-height:1.7;margin:0 0 8px;">'
++ cfg.p.map(function(pz){ return '<b>'+escHtml(kujiGradeName(pz.g))+'</b> '+escHtml(pz.n)+(pz.k.length >= 2 ? '（全 '+pz.k.length+' 種）' : ''); }).join('<br>')
++ (cfg.last ? '<br><b>🏆 最後賞</b> '+escHtml(cfg.last)+'<span style="color:var(--muted);">（抽到最後一張的人）</span>' : '') + '</div>'
++ (picks.length ? '<p style="margin:0 0 6px;font-size:13px;font-weight:800;color:#4C1D95;">抽到這幾賞，想要哪一款？（點照片選，可以不選）</p>'
++ picks.map(function(pz){
+var cur = Number(orderModalKujiPref[pz.g]) || 0;
+var chip = function(i, inner){ var on = cur === i; return '<button type="button" class="kuji-kind" data-g="'+escAttr(pz.g)+'" data-k="'+i+'" style="border:'+(on ? '2.5px solid #6D28D9' : '1px solid #DDD6FE')+';background:'+(on ? '#EDE9FE' : '#fff')+';border-radius:12px;padding:4px;font-family:var(--font-body);font-size:12px;font-weight:800;color:#4C1D95;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:44px;">'+inner+'</button>'; };
+return '<div style="margin:0 0 10px;"><p style="margin:0 0 4px;font-size:13px;font-weight:900;color:#4C1D95;">'+escHtml(kujiGradeName(pz.g))+' '+escHtml(pz.n)+'</p>'
++ '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;">'
++ chip(0, '🎲<span>不指定</span>')
++ pz.k.map(function(n, i){ var th = kujiThumb(pz, i + 1); return chip(i + 1, (th ? '<img src="'+escAttr(th)+'" alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#F3F4F6;">' : '') + '<span>'+escHtml(kujiKindLabel(pz, i + 1))+'</span>'); }).join('')
++ '</div></div>';
+}).join('') : '')
++ '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12.5px;color:var(--text-dark);font-weight:600;"><input type="checkbox" id="kujiAgree"'+(orderModalKujiAgree ? ' checked' : '')+' style="margin-top:2px;width:18px;height:18px;flex-shrink:0;">我了解是隨機抽，抽到什麼就是什麼，不能退換；整趟都抽不到的抽數會幫我取消</label>'
++ '<p id="kujiTotal" style="margin:10px 0 0;font-size:14px;font-weight:900;color:#4C1D95;"></p>'
++ '</div>';
+var kbs = box.querySelectorAll('.kuji-kind');
+for(var i=0;i<kbs.length;i++) kbs[i].addEventListener('click', function(){
+var g = this.getAttribute('data-g'), v = Number(this.getAttribute('data-k')) || 0;
+if(v) orderModalKujiPref[g] = v; else delete orderModalKujiPref[g];
+var pz = kujiPrize(cfg, g), th = v ? kujiThumb(pz, v) : '';
+// 大圖換成這一款的照片（沒有就換成這一賞的標號圖）
+if(th){ var ph = document.getElementById('orderModalPhoto'); if(ph){ ph.style.display = ''; ph.src = th; ph.setAttribute('data-zoom', th); } }
+else if(pz && pz.s) setOrderModalPhoto(p, pz.s);
+renderOrderModalKuji(); updateOrderModalSub();
+});
+var ag = box.querySelector('#kujiAgree'); if(ag) ag.addEventListener('change', function(){ orderModalKujiAgree = this.checked; });
+}
 function updateOrderModalSub(){
 var extra = orderModalShell === 'yes' ? 10 : 0;
 // 有「每個選項不同價格」時：還沒選就顯示價格範圍，選了就顯示那個選項的價格
@@ -13001,6 +13298,7 @@ var priceLabel = (priceVaries && !orderModalOption)
 : 'NT$' + unitPrice;
 document.getElementById('orderModalSub').textContent = (orderModalProduct.sub ? orderModalProduct.sub + ' · ' : '') + (orderModalProduct.livePrice ? '預估 ' : '') + priceLabel;
 renderOrderModalLive(unitPrice, priceVaries && !orderModalOption);
+var kt = document.getElementById('kujiTotal'); if(kt) kt.textContent = '要抽幾抽？用下面的 −／＋ 選 👇　'+orderModalQty+' 抽・合計 NT$'+fmtNum(unitPrice * orderModalQty);
 var nrEl = document.getElementById('orderModalNoReward');
 if(nrEl){
 var nrTxt = (isAddonProduct(orderModalProduct) ? '🛒 現貨加購：要先在這個專區喊其他商品才能加購' : '') + (orderModalProduct.noReward ? (isAddonProduct(orderModalProduct) ? '<br>' : '') + '🎁 這件商品不累積回饋金額' : '');
@@ -13049,6 +13347,7 @@ orderModalProduct = product;
 orderModalQty = 1;
 orderModalShell = 'no';
 orderModalCap = '2'; orderModalLiveAgree = false; orderModalCapExtra = '';
+orderModalKujiPref = {}; orderModalKujiAgree = false;
 orderModalMax = (product.stock === 'in' && product.qty) ? product.qty : null;
 var imgUrl = productImageUrl(product.id);
 var photoEl = document.getElementById('orderModalPhoto');
@@ -13120,6 +13419,7 @@ optBox.innerHTML = '';
 var shellBox = document.getElementById('gachaShellChoice');
 var isGacha = product.cat === 'gacha';
 shellBox.style.display = isGacha ? 'flex' : 'none';
+renderOrderModalKuji();
 var shellBtns = shellBox.querySelectorAll('.shell-option');
 for(var i=0;i<shellBtns.length;i++){ shellBtns[i].classList.toggle('active', shellBtns[i].getAttribute('data-shell')==='no'); }
 updateOrderModalSub();
@@ -13694,6 +13994,12 @@ alert('這是現場定價的商品，請先選好上限，並勾選「我了解�
 var lb = document.getElementById('orderModalLive'); if(lb) lb.scrollIntoView({ block: 'center', behavior: 'smooth' });
 return;
 }
+if(orderModalProduct.kuji && !orderModalKujiAgree){
+btn.disabled = false; btn.textContent = '加入喊單';
+alert('一番賞是隨機抽，請先勾選「我了解是隨機抽」');
+var kb = document.getElementById('orderModalKuji'); if(kb) kb.scrollIntoView({ block: 'center', behavior: 'smooth' });
+return;
+}
 var swapSeg = '';
 // 選「不指定／隨機」的不用問：本來就沒指定，沒貨直接按缺貨
 if(hasOpts && orderModalProduct.optionSwap && (orderModalProduct.options || []).length >= 2 && !/不指定|隨機/.test(orderModalOption || '')){
@@ -13705,6 +14011,7 @@ if(hasOpts){ variantText = (variantText ? variantText + '・' : '') + orderModal
 if(swapSeg){ variantText += '・' + swapSeg; }
 if(hasOpts2){ variantText = (variantText ? variantText + '・' : '') + orderModalOption2; }
 if(isGacha){ variantText += orderModalShell === 'yes' ? '・留蛋殼' : '・不留蛋殼'; }
+if(orderModalProduct.kuji){ var kpt = kujiPrefText(orderModalProduct.kuji, orderModalKujiPref); variantText = kpt ? '想要 ' + kpt : '不指定款式'; }
 try{
 await callMemberApi('submit-order', {
 product_id: orderModalProduct.id,
@@ -13716,7 +14023,9 @@ option: orderModalOption,
 option2: orderModalOption2,
 capStep: orderModalProduct.livePrice ? orderModalCap : undefined,
 capExtra: (orderModalProduct.livePrice && orderModalCap === 'custom') ? Math.floor(Number(orderModalCapExtra) || 0) : undefined,
-liveAgree: orderModalProduct.livePrice ? orderModalLiveAgree : undefined
+liveAgree: orderModalProduct.livePrice ? orderModalLiveAgree : undefined,
+kujiPref: orderModalProduct.kuji ? orderModalKujiPref : undefined,
+kujiAgree: orderModalProduct.kuji ? orderModalKujiAgree : undefined
 });
 }catch(e){
 btn.disabled = false; btn.textContent = '加入喊單';
@@ -13759,7 +14068,7 @@ async function quickPlusOne(productId, btn){
 var p = null;
 for(var i=0;i<PRODUCTS.length;i++){ if(PRODUCTS[i].id === productId){ p = PRODUCTS[i]; break; } }
 if(!p || plusBusy[productId]) return;
-if((p.options && p.options.length) || (p.options2 && p.options2.length) || p.livePrice){ openOrderModal(p); return; }
+if((p.options && p.options.length) || (p.options2 && p.options2.length) || p.livePrice || p.kuji){ openOrderModal(p); return; }
 if(isAddonProduct(p) && !canBuyAddon(p)){ alert('🛒 這是現貨加購商品\n\n要先在這個限時連線專區喊其他商品，才可以加購喔 ♡'); return; }
 if(myOrderRestricted){ alert('您已失去下單資格，如有疑問請私訊官方LINE了解詳情'); return; }
 plusBusy[productId] = true;
@@ -13924,6 +14233,7 @@ return '<div class="my-row'+(o.status === '缺貨已幫您取消' ? ' is-cancel'
 + (o.admin_note && o.status !== '缺貨已幫您取消' ? '<p class="my-row-note">'+(/^後台幫您加/.test(o.admin_note) ? '➕ ' : '🔄 ')+escHtml(o.admin_note)+'</p>' : '')
 + myRandomResultHTML(o)
 + liveOrderHTML(o)
++ kujiOrderHTML(o)
 + depositHtml
 + '<div class="my-row-meta"><span>'+formatDate(o.created_at)+'・#'+o.order_no+'</span>'+delLink+'</div>'
 + '</div></div>';
