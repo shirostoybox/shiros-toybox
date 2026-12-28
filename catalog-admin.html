@@ -503,7 +503,7 @@ $('view').innerHTML =
 + '<button type="button" class="btn btn--ghost btn--sm" id="selAllBtn">☑️ 全選這頁</button>'
 + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="recountBtn">🔄 重新計算愛心</button>' : '') + '</div>'
 + '<div id="itemList"></div>'
-+ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button><button type="button" class="btn btn--ghost btn--sm" id="hideSelBtn">🙈 隱藏／顯示</button><button type="button" class="btn btn--ghost btn--sm" id="multSelBtn">✖️ 改倍數</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="socSelBtn">📸 社群圖</button><button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
++ '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button><button type="button" class="btn btn--ghost btn--sm" id="hideSelBtn">🙈 隱藏／顯示</button><button type="button" class="btn btn--ghost btn--sm" id="multSelBtn">✖️ 改倍數</button><button type="button" class="btn btn--ghost btn--sm" id="renameSelBtn">🔤 改名字</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="socSelBtn">📸 社群圖</button><button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
 + (!IS_OWNER ? '' : '<div class="card"><h2>⚙️ 圖鑑設定</h2>'
 + '<label class="f">圖鑑名稱</label><input class="t" id="setTitle" value="' + esc(BOOK.title) + '">'
 + '<label class="f">🛍️ 上架到官網的哪個分類</label><input class="t" id="setShopCat" value="' + esc(BOOK.sc || '') + '" placeholder="' + esc(BOOK.title) + '">'
@@ -643,6 +643,7 @@ $('roleSelBtn').addEventListener('click', roleSelected);
 $('moveSelBtn').addEventListener('click', moveSelected);
 $('hideSelBtn').addEventListener('click', hideSelected);
 if($('multSelBtn')) $('multSelBtn').addEventListener('click', multSelected);
+if($('renameSelBtn')) $('renameSelBtn').addEventListener('click', renameSelected);
 bindBookCommon();
 $('selDelBtn').addEventListener('click', deleteSelected);
 $('recountBtn').addEventListener('click', async function(){
@@ -1131,6 +1132,28 @@ var listed = nor.filter(function(it){ return it.listed || it.pid; }).length;
 SEL = {}; renderItems();
 toast('✖️ 已改成 ×' + m + '（' + nor.length + ' 款）');
 if(listed || noJpy) setTimeout(function(){ alert((listed ? '其中 ' + listed + ' 款已經上架到官網：官網那邊的價格不會跟著變，要到官網商品裡自己改。' : '') + (noJpy ? (listed ? '\n' : '') + noJpy + ' 款沒填日幣，台幣沒辦法算，請點 ✏️ 補日幣。' : '')); }, 300);
+}
+// 🔤 一次改名字：把勾選商品名稱裡的某段字換成別的字（例如【二手】→【二手店挖寶】）
+async function renameSelected(){
+var its = BOOK.items.filter(function(it){ return SEL[it.id]; }); if(!its.length) return;
+var from = prompt('勾選的 ' + its.length + ' 款：名稱裡要換掉的字？\n例如：【二手】', '【二手】');
+if(from === null) return;
+if(!from){ alert('請填要換掉的字'); return; }
+var to = prompt('「' + from + '」要換成什麼？\n（空白＝直接刪掉這段字）', '');
+if(to === null) return;
+if(to.indexOf(from) !== -1){ var hitAgain = its.filter(function(it){ return String(it.name || '').indexOf(to) !== -1; }).length; if(hitAgain && !confirm(hitAgain + ' 款名稱裡已經有「' + to + '」了，再換一次會變成重複的字。\n這些會自動跳過，其他照換，要繼續嗎？')) return; }
+var hit = its.filter(function(it){ var n = String(it.name || ''); return n.indexOf(from) !== -1 && !(to.indexOf(from) !== -1 && n.indexOf(to) !== -1); });
+if(!hit.length){ alert('勾選的商品名稱裡沒有「' + from + '」'); return; }
+var ex = hit[0].name.split(from).join(to);
+if(!confirm('要把 ' + hit.length + ' 款的「' + from + '」換成「' + to + '」嗎？\n\n例如：\n' + hit[0].name + '\n→ ' + ex)) return;
+var old = hit.map(function(it){ return { it: it, name: it.name }; });
+hit.forEach(function(it){ it.name = String(it.name).split(from).join(to).slice(0, 120); });
+try{ await saveBook(); }
+catch(e){ old.forEach(function(o){ o.it.name = o.name; }); alert('儲存失敗：' + e.message); return; }
+var listed = hit.filter(function(it){ return it.listed || it.pid; }).length;
+SEL = {}; renderItems();
+toast('🔤 已改好 ' + hit.length + ' 款');
+if(listed) setTimeout(function(){ alert('其中 ' + listed + ' 款已經上架到官網：官網那邊的名稱不會跟著變，要到官網商品裡自己改。'); }, 300);
 }
 async function deleteSelected(){
 var ids = Object.keys(SEL); if(!ids.length) return;
