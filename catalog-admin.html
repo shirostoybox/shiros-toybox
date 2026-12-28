@@ -745,13 +745,13 @@ out.push({ cv: cv2, gs: [z.g] });
 var v = Date.now(), im = [];
 for(var u = 0; u < out.length; u++){
 if(msg) msg.textContent = '☁️ 上傳標號圖 ' + (u + 1) + ' / ' + out.length + '…';
-var path = 'catalog/img/' + BOOK.id + '/' + it.id + '-kj' + u + '.jpg';
+var path = 'catalog/img/' + BOOK.id + '/' + it.id + '-ukj' + u + '.jpg';   // 檔名要符合雲端允許的格式（-u 開頭＋英數字）
 await api('admin-catalog-upload', { files: [{ path: path, dataUrl: out[u].cv.toDataURL('image/jpeg', 0.85) }] }, 60000);
 im.push({ u: CDN + path + '?v=' + v, gs: out[u].gs });
 }
 for(var t = 0; t < thumbs.length; t++){
 if(msg) msg.textContent = '☁️ 上傳每一款的小照片 ' + (t + 1) + ' / ' + thumbs.length + '…';
-var tp = 'catalog/img/' + BOOK.id + '/' + it.id + '-kj-' + thumbs[t].z.g.replace(/[^A-Za-z0-9]/g, '') + '-' + (thumbs[t].k + 1) + '.jpg';
+var tp = 'catalog/img/' + BOOK.id + '/' + it.id + '-ukj' + (thumbs[t].z.g.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4) || 'x') + (thumbs[t].k + 1) + '.jpg';
 await api('admin-catalog-upload', { files: [{ path: tp, dataUrl: thumbs[t].d }] }, 60000);
 thumbs[t].z.k[thumbs[t].k].t = CDN + tp + '?v=' + v;
 }
