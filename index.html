@@ -1780,7 +1780,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261228-0100';
+var APP_VERSION = '20261228-1930';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -5390,11 +5390,12 @@ return ks.length ? Number(oj[ks[0]]) : 0;
 function costUnitTwd(jpy, rate){ return Math.round((Number(jpy) || 0) * (Number(rate) || 0)); }
 // 💴 現場定價：實際日幣 → 這筆售價（跟後端 livePriceFromJpy 一樣：上架時的匯率×倍數 → 預估價等比例 → 0.21×1.3）
 function liveSellPrice(info, o, jpy){
+// 優先照客人看到的預估價等比例算（上架日幣一樣 → 售價＝預估價），跟後端一樣
+var estJpy = costJpyGuess(info && !(Number(info.lastCostJpy) > 0 && !(Number(info.jpyPrice) > 0)) ? info : null, o && o.variant);
+var old = o ? Number(o.est_price) || Number(o.price) || 0 : 0;
+if(estJpy > 0 && old > 0) return Math.round(old * jpy / estJpy);
 var rate = info ? Number(info.fxRate) : 0, mult = info ? Number(info.multiplier) : 0;
 if(rate > 0 && mult > 0) return Math.round(jpy * rate * mult);
-var estJpy = costJpyGuess(info && !(Number(info.lastCostJpy) > 0 && !(Number(info.jpyPrice) > 0)) ? info : null, o && o.variant);
-var old = o ? Number(o.price) || 0 : 0;
-if(estJpy > 0 && old > 0) return Math.round(old * jpy / estJpy);
 return Math.round(jpy * 0.21 * 1.3);
 }
 function o0v(list){ return list && list[0] ? list[0] : null; }
