@@ -506,6 +506,7 @@ $('view').innerHTML =
 + '<div class="chips" id="rChips"></div>'
 + '<div class="row" style="margin-bottom:6px;"><button type="button" class="btn btn--ghost btn--sm" id="sortBtn">' + (SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序') + '</button>'
 + '<button type="button" class="btn btn--ghost btn--sm" id="selAllBtn">☑️ 全選這頁</button>'
++ '<button type="button" class="btn btn--ghost btn--sm" id="exportBtn" style="border-color:#86EFAC;background:#F0FDF4;color:#166534;">⬇️ 下載清單</button>'
 + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="recountBtn">🔄 重新計算愛心</button>' : '') + '</div>'
 + '<div id="itemList"></div>'
 + '<div class="selbar" id="selbar"><span id="selText"></span><button type="button" class="btn btn--pink btn--sm" id="launchSelBtn">🚀 上架</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="roleSelBtn">👤 角色</button><button type="button" class="btn btn--ghost btn--sm" id="moveSelBtn">📦 移到別本</button><button type="button" class="btn btn--ghost btn--sm" id="hideSelBtn">🙈 隱藏／顯示</button><button type="button" class="btn btn--ghost btn--sm" id="multSelBtn">✖️ 改倍數</button><button type="button" class="btn btn--ghost btn--sm" id="renameSelBtn">🔤 改名字</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="socSelBtn">📸 社群圖</button><button type="button" class="btn btn--ghost btn--sm" id="dlSelBtn">⬇️ 下載</button><button type="button" class="btn btn--ghost btn--sm" id="copyBtn">📋 複製</button>' + (IS_OWNER ? '<button type="button" class="btn btn--ghost btn--sm" id="selDelBtn">🗑 刪除</button>' : '') + '<button type="button" class="btn btn--ghost btn--sm" id="selClearBtn">取消</button></div></div>'
@@ -520,6 +521,106 @@ $('view').innerHTML =
 + '<div class="card"><button type="button" class="btn btn--danger btn--full" id="delBookBtn">🗑 刪除整本圖鑑</button></div>');
 renderItems();
 bindBook();
+}
+function visibleItems(){
+// 搜尋：中文、日文名稱、說明、備註（空白分開可以打好幾個字，全部都要有）
+var words = SEARCH.toLowerCase().split(/\s+/).filter(Boolean);
+var list = BOOK.items.filter(function(it){
+if(words.length){
+var hay = [it.name, it.jp, it.note, it.anote, charName(it.c), it.jpy ? String(it.jpy) : ''].join(' ').toLowerCase();
+return words.every(function(w){ return hay.indexOf(w) !== -1; });
+}
+if(ROLEF === '__none'){ if(it.r && it.r.length) return false; } else if(ROLEF && !inKey(it, ROLEF)) return false;
+return inFilter(it);
+});
+if(SORT === 'hot'){ var ord = {}; BOOK.items.forEach(function(it, i){ ord[it.id] = i; }); list = list.slice().sort(function(a, b){ return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || ord[a.id] - ord[b.id]; }); }
+return list;
+}
+// ---------- ⬇️ 下載清單：這頁看到的商品（有篩選／搜尋就只下載那些）整理成表格或文字，方便拿去問 ----------
+function bookExportRows(list){
+return list.map(function(it, i){
+var p = itemPrice(it);
+return {
+'編號': i + 1,
+'商品名稱': it.name || '',
+'日文名稱': it.jp || '',
+'分頁': charName(it.c) || '',
+'角色': itemRoleNames(it).join('、'),
+'款式': it.o && it.o.length ? (it.ol ? it.ol + '：' : '') + it.o.join('、') : '',
+'日幣': Number(it.jpy) > 0 ? it.jpy : '',
+'台幣': p ? p : '',
+'類型': isGacha(it) ? '扭蛋' : (it.kj ? '一番賞' : '一般'),
+'❤️收藏': HEARTS[it.id] || 0,
+'客人看得到嗎': it.h ? '隱藏中' : '公開中',
+'已送去上架': it.listed ? mdStr(it.listed) : '',
+'在哪裡買': it.bs || '',
+'說明': String(it.note || '').replace(/\s*\n\s*/g, ' '),
+'後台備註': String(it.anote || '').replace(/\s*\n\s*/g, ' '),
+'圖片連結': it.v ? fullUrl(it) : ''
+};
+});
+}
+function bookExportCSV(rows){
+if(!rows.length) return '';
+var cols = Object.keys(rows[0]);
+var q = function(v){ v = String(v == null ? '' : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+return '\ufeff' + [cols.map(q).join(',')].concat(rows.map(function(r){ return cols.map(function(k){ return q(r[k]); }).join(','); })).join('\r\n');
+}
+function bookExportText(label, rows){
+var head = '【四郎玩具箱・選物圖鑑「' + label + '」】共 ' + rows.length + ' 款（' + new Date().toLocaleDateString('zh-TW') + ' 匯出）\n'
++ '請幫我檢查：哪些現在還有在賣、哪些已經停售／完售、在哪裡買得到，還有官方有出但這裡沒有的新品。\n';
+return head + rows.map(function(r){
+return '\n' + r['編號'] + '. ' + r['商品名稱']
++ (r['日文名稱'] ? '\n   日文：' + r['日文名稱'] : '')
++ (r['分頁'] ? '\n   分頁：' + r['分頁'] : '')
++ (r['款式'] ? '\n   款式：' + r['款式'] : '')
++ (r['日幣'] ? '\n   日幣：' + r['日幣'] : '')
++ (r['在哪裡買'] ? '\n   在哪裡買：' + r['在哪裡買'] : '')
++ '\n   ❤️ ' + r['❤️收藏'] + ' 人收藏・' + r['客人看得到嗎'] + (r['已送去上架'] ? '・已送去上架 ' + r['已送去上架'] : '')
++ (r['說明'] ? '\n   說明：' + r['說明'] : '');
+}).join('\n');
+}
+function openBookExport(){
+var list = visibleItems();
+if(!list.length){ toast('這頁沒有商品'); return; }
+var rows = bookExportRows(list);
+var filt = [];
+if(SEARCH) filt.push('搜尋「' + SEARCH + '」');
+else {
+if(FILTER === '__heart') filt.push('有人收藏'); else if(FILTER === '__hid') filt.push('隱藏中'); else if(FILTER === '__pick') filt.push('待選照片'); else if(FILTER) filt.push(charName(FILTER));
+if(ROLEF === '__none') filt.push('沒有角色'); else if(ROLEF) filt.push(roleName(ROLEF));
+}
+var label = BOOK.title + (filt.length ? '・' + filt.join('・') : '');
+var d = new Date(), pad = function(n){ return (n < 10 ? '0' : '') + n; };
+var fname = '四郎圖鑑_' + String(label).replace(/[\\\/:*?"<>|\s「」]/g, '') + '_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.csv';
+var csv = bookExportCSV(rows), txt = bookExportText(label, rows);
+openModal('<h3>⬇️ 下載「' + esc(label) + '」清單</h3>'
++ '<p class="hint">共 ' + rows.length + ' 款' + (filt.length ? '（只有目前篩選的；要整本請先點「全部」、清掉搜尋）' : '（整本，含隱藏中的）') + '。有：名稱、日文、款式、日幣、台幣、❤️ 收藏數、在哪裡買、公開/隱藏、圖片連結。</p>'
++ '<button type="button" class="btn btn--pink btn--full" id="exShare" style="margin-top:6px;">📤 傳送／存成檔案（表格）</button>'
++ '<button type="button" class="btn btn--ghost btn--full" id="exDl" style="margin-top:8px;">💾 直接下載表格</button>'
++ '<button type="button" class="btn btn--ghost btn--full" id="exCopy" style="margin-top:8px;">📋 複製成文字（直接貼去問）</button>'
++ '<p class="hint" style="margin-top:8px;">在 LINE 裡按不動的話：右上角「⋯」→ 用 Safari 開啟，再按一次。</p>'
++ '<button type="button" class="btn btn--ghost btn--full" id="exClose" style="margin-top:8px;">關閉</button>');
+var download = function(){
+var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+var url = URL.createObjectURL(blob), a = document.createElement('a');
+a.href = url; a.download = fname; document.body.appendChild(a); a.click();
+setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 4000);
+toast('已下載 ' + fname);
+};
+$('exClose').onclick = closeModal;
+$('exDl').onclick = download;
+$('exCopy').onclick = async function(){
+try{ await navigator.clipboard.writeText(txt); toast('已複製 ' + rows.length + ' 款，直接貼去問就好 ♡'); }
+catch(err){ window.prompt('長按全選複製：', txt); }
+};
+$('exShare').onclick = async function(){
+try{
+var file = new File([csv], fname, { type: 'text/csv' });
+if(navigator.canShare && navigator.canShare({ files: [file] })){ await navigator.share({ files: [file], title: fname }); return; }
+}catch(err){ if(err && err.name === 'AbortError') return; }
+download();
+};
 }
 function renderItems(){
 var counts = {}; BOOK.items.forEach(function(it){ counts[it.c] = (counts[it.c] || 0) + 1; });
@@ -537,17 +638,7 @@ var noRole = BOOK.items.filter(function(it){ return !(it.r && it.r.length); }).l
 $('rChips').innerHTML = BOOK.roles.length ? '<button type="button" class="chip' + (!ROLEF ? ' is-on' : '') + '" data-rf="">全部角色</button>'
 + BOOK.roles.filter(function(c){ return rcount[c.k]; }).map(function(c){ return '<button type="button" class="chip' + (ROLEF === c.k ? ' is-on' : '') + '" data-rf="' + esc(c.k) + '">👤 ' + esc(c.name) + ' ' + rcount[c.k] + '</button>'; }).join('')
 + (noRole ? '<button type="button" class="chip' + (ROLEF === '__none' ? ' is-on' : '') + '" data-rf="__none">沒有角色 ' + noRole + '</button>' : '') : '';
-// 搜尋：中文、日文名稱、說明、備註（空白分開可以打好幾個字，全部都要有）
-var words = SEARCH.toLowerCase().split(/\s+/).filter(Boolean);
-var list = BOOK.items.filter(function(it){
-if(words.length){
-var hay = [it.name, it.jp, it.note, it.anote, charName(it.c), it.jpy ? String(it.jpy) : ''].join(' ').toLowerCase();
-return words.every(function(w){ return hay.indexOf(w) !== -1; });
-}
-if(ROLEF === '__none'){ if(it.r && it.r.length) return false; } else if(ROLEF && !inKey(it, ROLEF)) return false;
-return inFilter(it);
-});
-if(SORT === 'hot'){ var ord = {}; BOOK.items.forEach(function(it, i){ ord[it.id] = i; }); list = list.slice().sort(function(a, b){ return (HEARTS[b.id] || 0) - (HEARTS[a.id] || 0) || ord[a.id] - ord[b.id]; }); }
+var list = visibleItems();
 var hit = SEARCH ? '<p class="hint" style="margin:0 0 4px;">找到 ' + list.length + ' 款（搜尋時會找整本，不分分頁）</p>' : '';
 $('itemList').innerHTML = hit + (list.length ? list.map(function(it){
 var th = thumbUrl(it), n = HEARTS[it.id] || 0;
@@ -820,6 +911,7 @@ $('searchBox').addEventListener('input', function(){ SEARCH = this.value.trim();
 $('sortBtn').addEventListener('click', function(){ SORT = SORT === 'hot' ? 'default' : 'hot'; this.textContent = SORT === 'hot' ? '🔥 愛心最多' : '🆕 預設順序'; renderItems(); });
 $('selAllBtn').addEventListener('click', function(){ BOOK.items.forEach(function(it){ if(inFilter(it)) SEL[it.id] = 1; }); renderItems(); });
 $('selClearBtn').addEventListener('click', function(){ SEL = {}; renderItems(); });
+$('exportBtn').addEventListener('click', openBookExport);
 $('copyBtn').addEventListener('click', copySelected);
 $('dlSelBtn').addEventListener('click', function(){
 var items = BOOK.items.filter(function(it){ return SEL[it.id]; });
