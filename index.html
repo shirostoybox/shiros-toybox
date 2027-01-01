@@ -1400,7 +1400,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <span id="qtyValue">1</span>
 <button id="qtyPlus">＋</button>
 </div>
-<p id="orderModalNoReward" style="display:none;font-size:12.5px;color:#6B7280;font-weight:600;margin:0 0 10px;"></p>
+<div id="orderModalNoReward" style="display:none;font-size:12.5px;color:#6B7280;font-weight:600;margin:0 0 10px;"></div>
 <p id="orderModalDepositHint" style="display:none;font-size:12.5px;color:var(--ignis-deep);font-weight:600;margin:0 0 10px;"></p>
 <button class="btn btn--primary btn--full" id="orderModalConfirm">加入喊單</button>
 </div>
@@ -1781,7 +1781,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20261228-2350';
+var APP_VERSION = '20270101-1800';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2247,6 +2247,9 @@ return loadProducts().then(function(){ try{ renderCategoryNav(); renderHome(); r
 async function loadProducts(){
 // 省流量＋安全：客人只下載「沒隱藏」的商品，而且只拿畫面用得到的欄位
 // （不會下載客訂商品的真實名稱、指定客人等內部資料）。萬一欄位名稱對不上，自動退回舊的讀法，不會讀不到商品。
+// 名稱有【佛系限定代購】的商品：自動不累積回饋（拿掉名稱裡這幾個字就恢復）
+var NO_REWARD_TAG = '【佛系限定代購】';
+function hasNoRewardTag(n){ return String(n || '').indexOf(NO_REWARD_TAG) !== -1; }
 var PRODUCT_COLS = 'id,name,sub,cat,cat_label,also_cats,price,price_was,show_price_drop,stock_status,qty,spin,featured,live_zone_id,is_luxury,image_version,options,option_label,options2,option2_label,option_prices,option_photos,option_swap,pick_off,locked_options,is_addon,is_custom,is_hidden,is_private,listed_at,created_at,no_reward,buy_store,photo_slots,live_price,kuji';
 // 已關閉的限時連線專區，商品客人不用再下載（後台管理員照舊全部載入）。專區先讀，才知道哪些關了。
 await loadLiveZones();
@@ -2283,7 +2286,7 @@ if(res.error){ showError('商品讀取失敗：' + res.error.message); return; }
 LAST_PRODUCTS_LOAD = Date.now();
 // 隱藏中的商品客人看不到（只在後台顯示）
 PRODUCTS = res.data.filter(function(p){ return !p.is_hidden; }).map(function(p){
-return { id:p.id, name:p.name, sub:p.sub, cat:p.cat, catLabel:p.cat_label, alsoCats:parseAlsoCats(p.also_cats, p.cat), price:p.price, priceWas:Number(p.price_was) || 0, priceDrop:!!p.show_price_drop, stock:p.stock_status, qty:p.qty, spin:p.spin, featured:p.featured, liveZoneId:p.live_zone_id || null, isLuxury:!!p.is_luxury, imageVersion:p.image_version || 0, options:parseOptionList(p.options), optionLabel:p.option_label || '', options2:parseOptionList(p.options2), optionLabel2:p.option2_label || '', optionPrices:parseOptionPrices(p.option_prices, parseOptionList(p.options)), optionPhotos:parseOptionPhotos(p.option_photos), optionSwap:!!p.option_swap, pickOff:!!(p.pick_off && p.cat === 'gacha'), lockedOptions:Array.isArray(p.locked_options) ? p.locked_options.map(String) : [], createdAt:p.listed_at || p.created_at || '', buyStore:p.buy_store || '', noReward:!!p.no_reward, isAddon:!!p.is_addon, livePrice:!!p.live_price, kuji:parseKujiCfg(p.kuji), isPrivate:!!p.is_private, isCustom:!!(p.is_custom || p.is_private), publicName:p.name, privateAccess:false };
+return { id:p.id, name:p.name, sub:p.sub, cat:p.cat, catLabel:p.cat_label, alsoCats:parseAlsoCats(p.also_cats, p.cat), price:p.price, priceWas:Number(p.price_was) || 0, priceDrop:!!p.show_price_drop, stock:p.stock_status, qty:p.qty, spin:p.spin, featured:p.featured, liveZoneId:p.live_zone_id || null, isLuxury:!!p.is_luxury, imageVersion:p.image_version || 0, options:parseOptionList(p.options), optionLabel:p.option_label || '', options2:parseOptionList(p.options2), optionLabel2:p.option2_label || '', optionPrices:parseOptionPrices(p.option_prices, parseOptionList(p.options)), optionPhotos:parseOptionPhotos(p.option_photos), optionSwap:!!p.option_swap, pickOff:!!(p.pick_off && p.cat === 'gacha'), lockedOptions:Array.isArray(p.locked_options) ? p.locked_options.map(String) : [], createdAt:p.listed_at || p.created_at || '', buyStore:p.buy_store || '', noReward:!!p.no_reward || hasNoRewardTag(p.name), isAddon:!!p.is_addon, livePrice:!!p.live_price, kuji:parseKujiCfg(p.kuji), isPrivate:!!p.is_private, isCustom:!!(p.is_custom || p.is_private), publicName:p.name, privateAccess:false };
 });
 rememberImageVersions(PRODUCTS);
 PRIVATE_IDS = {};
@@ -11460,6 +11463,11 @@ refreshShop();
 });
 // 這件不累積回饋：客人付款後，這件的金額不算進回饋累積
 function adminNoRewardHTML(p){
+if(hasNoRewardTag(p.name)){
+return '<div style="margin:10px 0 0;padding:8px 12px;border:1.5px dashed #FDBA74;border-radius:var(--r-md);background:#FFF7ED;">'
++ '<label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--text-dark);"><input type="checkbox" checked disabled style="width:18px;height:18px;"> 🚫 這件不累積回饋（自動）</label>'
++ '<p style="margin:4px 0 0 24px;font-size:11.5px;color:var(--muted);line-height:1.5;">名稱有「'+NO_REWARD_TAG+'」，自動不累積回饋，客人喊單時也會跳提醒；把名稱裡這幾個字拿掉就恢復</p></div>';
+}
 var on = !!p.no_reward;
 return '<div style="margin:10px 0 0;padding:8px 12px;border:1.5px dashed '+(on ? '#FDBA74' : 'var(--line)')+';border-radius:var(--r-md);background:'+(on ? '#FFF7ED' : 'transparent')+';">'
 + '<label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--text-dark);"><input type="checkbox" class="adm-nr-on" data-product-id="'+escAttr(p.id)+'"'+(on ? ' checked' : '')+' style="width:18px;height:18px;"> 🚫 這件不累積回饋</label>'
@@ -13205,7 +13213,7 @@ if(e.target === ov || (e.target.closest && e.target.closest('.addon-done'))){ ov
 if(e.target.closest && e.target.closest('.addon-skip')){ addonSheetOff = true; ov.remove(); return; }
 var b = e.target.closest ? e.target.closest('.addon-add') : null; if(!b || b.disabled) return;
 var p = productByIdC(b.getAttribute('data-pid')); if(!p) return;
-if(b.getAttribute('data-opt') === '1' || p.livePrice || p.kuji){ ov.remove(); openOrderModal(p); return; }
+if(b.getAttribute('data-opt') === '1' || p.livePrice || p.kuji || p.noReward){ ov.remove(); openOrderModal(p); return; }
 b.disabled = true; b.textContent = '加購中…';
 try{
 await callMemberApi('submit-order', { product_id: p.id, product_name: p.name, variant: p.sub || '', quantity: 1, price: p.price });
@@ -13248,7 +13256,7 @@ paintEx();
 if(!orderModalCapExtra){ try{ ex.focus(); }catch(e){} }
 }
 }
-var orderModalKujiPref = {}, orderModalKujiAgree = false;
+var orderModalKujiPref = {}, orderModalKujiAgree = false, orderModalNrAgree = false;
 // 🎟 一番賞：喊單視窗＝選抽數（下面的 −／＋）＋可選款的賞先選想要第幾款＋勾同意
 function renderOrderModalKuji(){
 var box = document.getElementById('orderModalKuji');
@@ -13301,7 +13309,10 @@ renderOrderModalLive(unitPrice, priceVaries && !orderModalOption);
 var kt = document.getElementById('kujiTotal'); if(kt) kt.textContent = '要抽幾抽？用下面的 −／＋ 選 👇　'+orderModalQty+' 抽・合計 NT$'+fmtNum(unitPrice * orderModalQty);
 var nrEl = document.getElementById('orderModalNoReward');
 if(nrEl){
-var nrTxt = (isAddonProduct(orderModalProduct) ? '🛒 現貨加購：要先在這個專區喊其他商品才能加購' : '') + (orderModalProduct.noReward ? (isAddonProduct(orderModalProduct) ? '<br>' : '') + '🎁 這件商品不累積回饋金額' : '');
+var nrTxt = (isAddonProduct(orderModalProduct) ? '<div>🛒 現貨加購：要先在這個專區喊其他商品才能加購</div>' : '')
++ (orderModalProduct.noReward ? '<div style="margin-top:'+(isAddonProduct(orderModalProduct) ? '8px' : '0')+';padding:10px 12px;border:1.5px solid #FDBA74;background:#FFF7ED;border-radius:12px;color:#9A3412;">'
++ '<div style="font-weight:800;">📢 '+(hasNoRewardTag(orderModalProduct.name) ? '佛系限定代購商品・' : '')+'這件商品不累積回饋金額</div>'
++ '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:12.5px;color:var(--text-dark);font-weight:600;"><input type="checkbox" id="nrAgree"'+(orderModalNrAgree ? ' checked' : '')+' style="margin-top:2px;width:18px;height:18px;flex-shrink:0;">我知道這件付款後不會算進回饋累積，同意下單</label></div>' : '');
 nrEl.innerHTML = nrTxt; nrEl.style.display = nrTxt ? '' : 'none';
 }
 // 訂金判斷用「這筆訂單的小計」（單價×數量），跟後端 submit-order 的邏輯一致，數量變動即時更新提示。
@@ -13347,7 +13358,7 @@ orderModalProduct = product;
 orderModalQty = 1;
 orderModalShell = 'no';
 orderModalCap = '2'; orderModalLiveAgree = false; orderModalCapExtra = '';
-orderModalKujiPref = {}; orderModalKujiAgree = false;
+orderModalKujiPref = {}; orderModalKujiAgree = false; orderModalNrAgree = false;
 orderModalMax = (product.stock === 'in' && product.qty) ? product.qty : null;
 var imgUrl = productImageUrl(product.id);
 var photoEl = document.getElementById('orderModalPhoto');
@@ -13432,7 +13443,23 @@ if(shareBtn){ shareBtn.style.display = ''; shareBtn.onclick = function(){ shareP
 var wishBtn = document.getElementById('orderModalWish');
 if(wishBtn) wishBtn.onclick = function(){ closeOrderModal(); showView('wish'); window.scrollTo(0, 0); };
 document.getElementById('orderModal').classList.add('is-open');
+if(product.noReward) showNoRewardNotice(product);
 }
+// 📢 不累積回饋的商品：打開喊單視窗時先跳提醒，讓客人一開始就知道（下單時還要再勾同意）
+function showNoRewardNotice(product){
+var old = document.getElementById('nrNoticeOv'); if(old) old.remove();
+var ov = document.createElement('div'); ov.id = 'nrNoticeOv';
+ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:24px;';
+ov.innerHTML = '<div style="background:#fff;width:100%;max-width:340px;border-radius:18px;padding:18px 18px 14px;text-align:center;">'
++ '<div style="font-size:30px;line-height:1;">📢</div>'
++ '<p style="margin:8px 0 6px;font-size:16px;font-weight:900;color:var(--text-dark);">小提醒</p>'
++ '<p style="margin:0 0 14px;font-size:13.5px;line-height:1.65;color:var(--text-dark);">'+(hasNoRewardTag(product.name) ? '這件是<b>佛系限定代購</b>商品，' : '這件商品')+'<b style="color:#C2410C;">不累積回饋金額</b>。<br>付款後，這件的金額不會算進回饋累積喔 ♡</p>'
++ '<button type="button" id="nrNoticeOk" style="display:block;width:100%;border:none;background:#E07A5F;color:#fff;border-radius:999px;padding:11px;font-size:15px;font-weight:800;font-family:var(--font-body);">我知道了</button></div>';
+document.body.appendChild(ov);
+var close = function(){ ov.remove(); };
+ov.addEventListener('click', function(e){ if(e.target === ov || (e.target.closest && e.target.closest('#nrNoticeOk'))) close(); });
+}
+document.addEventListener('change', function(e){ if(e.target && e.target.id === 'nrAgree') orderModalNrAgree = e.target.checked; });
 // ---------- 商品熱度（客人看不到）：總數＋記是哪位客人看的（只有後台看得到） ----------
 var viewTrack = null;   // { pid, start, photos }
 // minSecs：精選連結左右滑的頁面要停超過幾秒才算看過（快速滑過去不算）
@@ -13994,6 +14021,12 @@ alert('這是現場定價的商品，請先選好上限，並勾選「我了解�
 var lb = document.getElementById('orderModalLive'); if(lb) lb.scrollIntoView({ block: 'center', behavior: 'smooth' });
 return;
 }
+if(orderModalProduct.noReward && !orderModalNrAgree){
+btn.disabled = false; btn.textContent = '加入喊單';
+alert('📢 這件商品不累積回饋金額\n\n請先勾選「我知道這件不會算進回饋累積，同意下單」');
+var nb = document.getElementById('orderModalNoReward'); if(nb) nb.scrollIntoView({ block: 'center', behavior: 'smooth' });
+return;
+}
 if(orderModalProduct.kuji && !orderModalKujiAgree){
 btn.disabled = false; btn.textContent = '加入喊單';
 alert('一番賞是隨機抽，請先勾選「我了解是隨機抽」');
@@ -14068,7 +14101,7 @@ async function quickPlusOne(productId, btn){
 var p = null;
 for(var i=0;i<PRODUCTS.length;i++){ if(PRODUCTS[i].id === productId){ p = PRODUCTS[i]; break; } }
 if(!p || plusBusy[productId]) return;
-if((p.options && p.options.length) || (p.options2 && p.options2.length) || p.livePrice || p.kuji){ openOrderModal(p); return; }
+if((p.options && p.options.length) || (p.options2 && p.options2.length) || p.livePrice || p.kuji || p.noReward){ openOrderModal(p); return; }
 if(isAddonProduct(p) && !canBuyAddon(p)){ alert('🛒 這是現貨加購商品\n\n要先在這個限時連線專區喊其他商品，才可以加購喔 ♡'); return; }
 if(myOrderRestricted){ alert('您已失去下單資格，如有疑問請私訊官方LINE了解詳情'); return; }
 plusBusy[productId] = true;
