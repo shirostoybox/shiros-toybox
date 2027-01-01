@@ -1781,7 +1781,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20270101-1930';
+var APP_VERSION = '20270101-2200';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2306,6 +2306,8 @@ var CATALOG_LIGHT = false;   // 從圖鑑來上架的省流量模式（離開後
 function isCatalogLaunch(){
 try{
 if(!/[?&]view=admin\b/.test(window.location.search || '') || !isAdminHint()) return false;
+// 快速上架連結（?view=admin&tab=live）：直接進後台那一頁，不先抓首頁商品
+if(/[?&]tab=(live|products|inventory)\b/.test(window.location.search || '')) return true;
 var d = JSON.parse(localStorage.getItem('catalogToImport') || 'null');
 return !!(d && d.text && Date.now() - Number(d.t || 0) < 30 * 60 * 1000);
 }catch(e){ return false; }
@@ -2624,7 +2626,7 @@ if((!search || search.indexOf('view=') === -1) && pending) search = pending;
 var params = new URLSearchParams(search);
 var target = params.get('view');
 if(target === 'admin'){
-checkAdminAndMaybeShow();
+checkAdminAndMaybeShow(params.get('tab') || '', params.get('import') === '1');
 return;
 }
 // 分享的商品連結：?view=product&pid=商品編號 → 先進到商品所在的專區，再打開喊單視窗
@@ -2673,7 +2675,7 @@ var adminRole = null;
 var adminProfitAccess = false;   // 小幫手是否被開放看分潤
 var adminProfitSelf = false;     // 小幫手是否被開放「只看自己的分潤」
 function isHelperRole(){ return adminRole === 'helper'; }
-async function checkAdminAndMaybeShow(){
+async function checkAdminAndMaybeShow(tabParam, openImport){
 var data;
 try{
 data = await callMemberApi('admin-check');
@@ -2689,7 +2691,10 @@ if(PRODUCTS_SKIP_CLOSED) await loadProducts();
 showView('admin');
 var catImp = takeCatalogImport();
 if(catImp){ PENDING_CATALOG_IMPORT = catImp; adminImportOpen = true; }
-await renderAdminShell(catImp ? (catImp.mode === 'live' ? 'live' : 'products') : '');
+else if(openImport) adminImportOpen = true;
+// 快速連結：?view=admin&tab=live（&import=1 順便打開批次匯入）
+var tabOk = ['orders','products','inventory','live','members','settings','stats'].indexOf(tabParam) !== -1 ? tabParam : '';
+await renderAdminShell(catImp ? (catImp.mode === 'live' ? 'live' : 'products') : tabOk);
 if(catImp) showToast('❤️ 從圖鑑帶來 ' + catImp.n + ' 款，選好上架到哪裡再按預覽');
 } else {
 showToast('沒有權限');
