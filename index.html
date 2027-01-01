@@ -1781,7 +1781,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20270101-1800';
+var APP_VERSION = '20270101-1900';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2444,10 +2444,19 @@ return;
 showLoading('讀取會員資料中...');
 var profile;
 try{
-profile = await liff.getProfile();
 currentUser.idToken = liff.getIDToken();
+// LINE 個人資料最多等 12 秒；LINE 很塞的時候（例如過年）改用登入憑證裡的資料，不會一直卡在「讀取會員資料中」
+profile = await Promise.race([
+liff.getProfile(),
+new Promise(function(resolve){ setTimeout(function(){ resolve(null); }, 12000); })
+]).catch(function(){ return null; });
+if(!profile){
+var dt = null; try{ dt = liff.getDecodedIDToken(); }catch(e1){}
+if(dt && dt.sub) profile = { userId: dt.sub, displayName: dt.name || '', pictureUrl: dt.picture || '' };
+}
+if(!profile || !profile.userId || !currentUser.idToken) throw new Error('no profile');
 }catch(e){
-showError('無法取得LINE個人資料，請重新整理再試一次');
+showError('LINE 目前連不上，請把 LINE 完全關掉再打開一次');
 return;
 }
 currentUser.uid = profile.userId;
