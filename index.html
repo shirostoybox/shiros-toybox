@@ -1781,7 +1781,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20270101-1900';
+var APP_VERSION = '20270101-1930';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2244,12 +2244,12 @@ return loadProducts().then(function(){ try{ renderCategoryNav(); renderHome(); r
 }).catch(function(e){ console.warn('商品清單更新失敗：', e && e.message); })
 .finally(function(){ SHOP_REFRESHING = false; });
 }
-async function loadProducts(){
-// 省流量＋安全：客人只下載「沒隱藏」的商品，而且只拿畫面用得到的欄位
-// （不會下載客訂商品的真實名稱、指定客人等內部資料）。萬一欄位名稱對不上，自動退回舊的讀法，不會讀不到商品。
 // 名稱有【佛系限定代購】的商品：自動不累積回饋（拿掉名稱裡這幾個字就恢復）
 var NO_REWARD_TAG = '【佛系限定代購】';
 function hasNoRewardTag(n){ return String(n || '').indexOf(NO_REWARD_TAG) !== -1; }
+async function loadProducts(){
+// 省流量＋安全：客人只下載「沒隱藏」的商品，而且只拿畫面用得到的欄位
+// （不會下載客訂商品的真實名稱、指定客人等內部資料）。萬一欄位名稱對不上，自動退回舊的讀法，不會讀不到商品。
 var PRODUCT_COLS = 'id,name,sub,cat,cat_label,also_cats,price,price_was,show_price_drop,stock_status,qty,spin,featured,live_zone_id,is_luxury,image_version,options,option_label,options2,option2_label,option_prices,option_photos,option_swap,pick_off,locked_options,is_addon,is_custom,is_hidden,is_private,listed_at,created_at,no_reward,buy_store,photo_slots,live_price,kuji';
 // 已關閉的限時連線專區，商品客人不用再下載（後台管理員照舊全部載入）。專區先讀，才知道哪些關了。
 await loadLiveZones();
