@@ -1781,7 +1781,7 @@ button,a,.card,.cat-card,.nav-item{ touch-action:manipulation; }
 <script>
 (function(){
 /* ===== CONFIG — update these after redeploying or rotating keys ===== */
-var APP_VERSION = '20270101-2200';
+var APP_VERSION = '20270101-2330';
 var LIFF_ID = '2011208900-FRP3QI9Q';
 var SUPABASE_URL = 'https://dqimojivpeennporcbwv.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_eHAca3rAtH_a8cQz6ggtaA_fxgCEPK6';
@@ -2690,7 +2690,9 @@ try{ localStorage.setItem('admin_hint', '1'); }catch(e){}
 if(PRODUCTS_SKIP_CLOSED) await loadProducts();
 showView('admin');
 var catImp = takeCatalogImport();
+var impRes = catImp ? null : takeImportResume();
 if(catImp){ PENDING_CATALOG_IMPORT = catImp; adminImportOpen = true; }
+else if(impRes){ PENDING_CATALOG_IMPORT = { text: impRes.text, n: impRes.n, resume: true, zone: impRes.zone || '' }; adminImportOpen = true; if(!tabParam || tabParam === 'orders') tabParam = impRes.tab === 'live' ? 'live' : 'products'; }
 else if(openImport) adminImportOpen = true;
 // 快速連結：?view=admin&tab=live（&import=1 順便打開批次匯入）
 var tabOk = ['orders','products','inventory','live','members','settings','stats'].indexOf(tabParam) !== -1 ? tabParam : '';
@@ -9369,6 +9371,15 @@ function importCatRef(it){ var r = it && it.catRef; return (r && /^[a-z0-9]{1,24
 var adminImportItems = null;
 // ❤️ 選物圖鑑按「🚀 上架」帶過來的清單（30 分鐘內有效），自動貼進批次匯入
 var PENDING_CATALOG_IMPORT = null;
+var IMPORT_RAW = '', IMPORT_BUSY = false;
+function takeImportResume(){
+try{
+var d = JSON.parse(localStorage.getItem('impResume') || 'null');
+if(!d || !d.text) return null;
+if(Date.now() - Number(d.t || 0) > 6 * 60 * 60 * 1000){ localStorage.removeItem('impResume'); return null; }
+return d;
+}catch(e){ return null; }
+}
 function takeCatalogImport(){
 try{
 var raw = localStorage.getItem('catalogToImport');
@@ -9381,11 +9392,12 @@ return null;
 }
 var IMPORT_SAMPLE = '[\n  {\n    "name": "飛天小女警 PREMIUM DASH 扭蛋",\n    "jpy": 400,\n    "options": ["💗 花花", "🩵 泡泡", "💚 毛毛", "💜 魔人啾啾"],\n    "cover": "https://…/cover.jpg",\n    "photos": { "💗 花花": "https://…/1.jpg", "🩵 泡泡": "https://…/2.jpg" }\n  }\n]';
 function adminImportBoxHTML(isLiveMode){
-var zid = adminQuickZoneId ? adminQuickZoneId() : '';
+var zid = (PENDING_CATALOG_IMPORT && PENDING_CATALOG_IMPORT.zone) || (adminQuickZoneId ? adminQuickZoneId() : '');
 return '<div class="imp-box">'
 + '<button type="button" id="impToggle" class="imp-head"><span><b>📥 批次匯入商品</b><small>扭蛋、一般商品都可以・貼上 Claude 整理好的清單</small></span><span class="imp-open">'+(adminImportOpen?'收起':'展開')+'</span></button>'
 + '<div id="impBody" style="display:'+(adminImportOpen?'block':'none')+';margin-top:10px;">'
-+ (PENDING_CATALOG_IMPORT ? '<p style="margin:0 0 8px;padding:10px 12px;border-radius:12px;background:#FFF0F4;color:#9D174D;font-size:13px;font-weight:700;line-height:1.6;">❤️ 從選物圖鑑帶來 '+PENDING_CATALOG_IMPORT.n+' 款，已經貼好了。<br>選好下面「上架到哪裡」，再按「預覽」。</p>' : '')
++ (PENDING_CATALOG_IMPORT && PENDING_CATALOG_IMPORT.resume ? '<p style="margin:0 0 8px;padding:10px 12px;border-radius:12px;background:#ECFDF5;color:#047857;font-size:13px;font-weight:700;line-height:1.6;">🔁 剛剛上架到一半被中斷，清單（'+PENDING_CATALOG_IMPORT.n+' 件）已經幫你貼回來了。<br>確認下面「上架到哪裡」，按「預覽」，已經上架的會自動取消勾選。<button type="button" id="impResumeDrop" style="margin-left:6px;border:1px solid #6EE7B7;background:#fff;color:#047857;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;">不用了，清掉</button></p>' : '')
++ (PENDING_CATALOG_IMPORT && !PENDING_CATALOG_IMPORT.resume ? '<p style="margin:0 0 8px;padding:10px 12px;border-radius:12px;background:#FFF0F4;color:#9D174D;font-size:13px;font-weight:700;line-height:1.6;">❤️ 從選物圖鑑帶來 '+PENDING_CATALOG_IMPORT.n+' 款，已經貼好了。<br>選好下面「上架到哪裡」，再按「預覽」。</p>' : '')
 + '<textarea id="impText" class="gate-input" rows="7" placeholder="'+escAttr(IMPORT_SAMPLE)+'" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;resize:vertical;">'+(PENDING_CATALOG_IMPORT ? escHtml(PENDING_CATALOG_IMPORT.text) : '')+'</textarea>'
 + (isLiveMode && LIVE_ZONES.length
 ? '<select class="gate-input" id="impZone">'+LIVE_ZONES.map(function(z){ return '<option value="'+escAttr(z.id)+'"'+(z.id===zid?' selected':'')+'>上架到：'+escHtml((z.name||'限時連線專區')+(z.note?'｜'+z.note:''))+'</option>'; }).join('')+'</select>'
@@ -9534,11 +9546,30 @@ out.optionPrices = {};
 if(opts.length){ out.optionPrices['不指定'] = out.base; opts.forEach(function(o){ out.optionPrices[o] = out.pick; }); }
 return out;
 }
+// 🔁 重貼同一份清單（上到一半重新載入）：名稱一樣的商品已經在網站上 → 標「已上架過」並先取消勾選，不會重複上架
+var IMPORT_DONE = {};   // 這次打開網站後批次上架成功建立的商品（上架完沒重抓清單時也認得出來）
+function impNorm(t){ return String(t || '').replace(/\s+/g, '').toLowerCase(); }
+function findExistingImport(name){
+var norm = impNorm;
+var k1 = norm(name), k2 = importKey(name); if(!k1) return null;
+if(IMPORT_DONE[k1]) return IMPORT_DONE[k1];
+var list = adminProductsCache || [], i;
+for(i=0;i<list.length;i++){ if(norm(list[i].name) === k1) return list[i]; }
+// 網站上的名稱已經用「刪日文」拿掉括號日文 → 用拿掉日文後的名稱再比一次
+for(i=0;i<list.length;i++){ if(!hasJpParen(list[i].name) && importKey(list[i].name) === k2) return list[i]; }
+return null;
+}
 function renderImportPreview(){
 var box = document.getElementById('impResult');
 if(!box || !adminImportItems) return;
-adminImportItems.forEach(function(x){ if(x.sel === undefined) x.sel = true; });
+adminImportItems.forEach(function(x){
+if(x.sel !== undefined) return;
+x.dup = x.photoOnly ? null : findExistingImport(x.name);
+x.sel = !x.dup;
+});
+var nDup = adminImportItems.filter(function(x){ return x.dup; }).length;
 box.innerHTML = '<p style="margin:0 0 8px;font-size:13px;font-weight:700;color:var(--text-dark);">共 '+adminImportItems.length+' 件・<span id="impSelCount"></span></p>'
++ (nDup ? '<p style="margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#ECFDF5;color:#047857;font-size:12.5px;font-weight:700;">🔁 有 '+nDup+' 件已經上架過（名稱一樣），幫你先取消勾選了；要再上一次就自己勾起來<br><button type="button" data-impsel="new" style="margin-top:6px;border:1px solid #6EE7B7;background:#fff;color:#047857;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700;">只勾還沒上架的</button></p>' : '')
 + '<div class="imp-selbar"><button type="button" data-impsel="all">☑️ 全選</button><button type="button" data-impsel="none">⬜ 全不選</button><span style="font-size:11.5px;color:var(--muted);">不想上的取消勾選就好</span></div>'
 + adminImportItems.map(function(x, i){
 var nPhotos = x.photoOnly ? x.adds.length : (x.cover ? 1 : 0) + x.options.filter(function(o){ return x.photos[o]; }).length + x.extra.length;
@@ -9559,6 +9590,7 @@ return '<div class="imp-row'+(x.sel ? '' : ' is-off')+'" data-i="'+i+'">'
 : '<small>🥚 扭蛋・¥'+(x.jpy||'?')+' → '+(x.options.length ? '不指定 NT$'+x.base+'・指定 NT$'+x.pick : 'NT$'+x.base)+'</small>'
 + (x.options.length ? '<small>'+escHtml(x.options.join('、'))+'</small>' : ''))
 + '<small>📷 '+nPhotos+' 張照片</small>'
++ (x.dup ? '<small style="color:#047857;font-weight:700;">✅ 已經上架過（'+(x.dup.is_hidden ? '隱藏中' : '公開中')+'），先幫你取消勾選</small>' : '')
 + x.warn.map(function(w){ return '<small style="color:var(--ignis-deep);font-weight:700;">⚠️ '+escHtml(w)+'</small>'; }).join('')
 + x.notes.map(function(w){ return '<small style="color:#B26A00;font-weight:700;">📝 '+escHtml(w)+'</small>'; }).join('')
 + (x.adminNote ? '<small style="color:#3730A3;">🔒 後台備註：'+escHtml(x.adminNote.split('\n')[0]).slice(0, 80)+(x.adminNote.indexOf('\n') !== -1 ? '…' : '')+'</small>' : '')
@@ -9592,10 +9624,10 @@ updateImpSel();
 document.addEventListener('click', function(e){
 var b = e.target && e.target.closest ? e.target.closest('[data-impsel]') : null;
 if(!b || !adminImportItems) return;
-var on = b.getAttribute('data-impsel') === 'all';
-adminImportItems.forEach(function(x){ x.sel = on; });
+var mode = b.getAttribute('data-impsel');
+adminImportItems.forEach(function(x){ x.sel = mode === 'all' ? true : mode === 'new' ? !x.dup : false; });
 var cbs = document.querySelectorAll('.imp-sel');
-for(var k=0;k<cbs.length;k++){ cbs[k].checked = on; var r = cbs[k].closest('.imp-row'); if(r) r.classList.toggle('is-off', !on); }
+for(var k=0;k<cbs.length;k++){ var xi = adminImportItems[Number(cbs[k].getAttribute('data-i'))]; var on = !!(xi && xi.sel); cbs[k].checked = on; var r = cbs[k].closest('.imp-row'); if(r) r.classList.toggle('is-off', !on); }
 updateImpSel();
 });
 // 匯入照片：網址就請系統去抓；清單裡直接夾帶的照片（data:image/…，例如從截圖裁下來的）就直接用
@@ -9702,6 +9734,9 @@ if(!window.confirm((selItems.every(function(x){ return x.photoOnly; }) ? '確定
 btn.disabled = true;
 var zoneEl = document.getElementById('impZone'), stockEl = document.getElementById('impStock');
 var hidden = !!(document.getElementById('impHidden') || {}).checked;
+// 上到一半被中斷（登入過期、網站更新、手機鎖屏太久）→ 下次打開後台自動把清單貼回來，已上架的會自動取消勾選
+IMPORT_BUSY = true;
+try{ localStorage.setItem('impResume', JSON.stringify({ text: IMPORT_RAW, n: adminImportItems.length, tab: zoneEl ? 'live' : 'products', zone: zoneEl ? zoneEl.value : '', t: Date.now() })); }catch(eRs){}
 var okCount = 0, failCount = 0, photoFail = 0, catLinks = {};
 var selBoxes = document.querySelectorAll('.imp-sel, [data-impsel]'); for(var sb=0; sb<selBoxes.length; sb++) selBoxes[sb].disabled = true;
 for(var i=0;i<adminImportItems.length;i++){
@@ -9765,6 +9800,7 @@ optionLabel: x.options.length ? '角色' : '', options: x.options.join(', '),
 optionLabel2: '', options2: '', optionPrices: x.options.length ? JSON.stringify(x.optionPrices) : ''
 }));
 }
+if(res && res.productId) IMPORT_DONE[impNorm(x.name)] = { id: res.productId, name: x.name, is_hidden: hidden || (x.general && !x.base) };
 var images = [], optPhotos = {}, slot = 2;
 var coverSrc = x.cover;
 // 同一個角色有好幾款：把各款照片拼成一張當封面（失敗就用第一張）
@@ -9814,6 +9850,8 @@ for(var cb in catLinks){ try{ await callMemberApi('admin-catalog-link', { bookId
 btn.textContent = '完成：上架 '+okCount+' 件'+(failCount ? '・失敗 '+failCount+' 件' : '')+(photoFail ? '・'+photoFail+' 張照片要手動補' : '');
 showToast('批次上架完成 ♡');
 adminImportItems = null;
+IMPORT_BUSY = false;
+try{ localStorage.removeItem('impResume'); }catch(eRs2){}
 if(CATALOG_LIGHT){
 // 從圖鑑來的：不重抓商品清單（省流量），要看再按
 btn.disabled = true;
@@ -9831,6 +9869,13 @@ refreshShop();
 document.addEventListener('click', function(e){
 var t = e.target && e.target.closest ? e.target : null;
 if(!t) return;
+if(t.closest('#impResumeDrop')){
+try{ localStorage.removeItem('impResume'); }catch(eRd){}
+PENDING_CATALOG_IMPORT = null;
+var ta = document.getElementById('impText'); if(ta) ta.value = '';
+var pr = t.closest('p'); if(pr) pr.remove();
+return;
+}
 if(t.closest('#impToggle')){
 adminImportOpen = !adminImportOpen;
 var b = document.getElementById('impBody'); if(b) b.style.display = adminImportOpen ? 'block' : 'none';
@@ -9854,6 +9899,7 @@ IMPORT_MULT = String(mv);
 var raw = (document.getElementById('impText') || {}).value || '';
 var data;
 try{ data = JSON.parse(raw.trim()); }catch(err){ alert('格式不對，請整段重新貼上 Claude 給的清單（從 [ 到 ]）'); return; }
+IMPORT_RAW = raw.trim();
 if(!Array.isArray(data)) data = [data];
 importCatMap = {};
 adminImportItems = data.map(normalizeImportItem);
@@ -15781,7 +15827,7 @@ try{
 var res = await fetch(window.location.pathname, { cache: 'no-store' });
 var text = await res.text();
 var match = text.match(/APP_VERSION\s*=\s*'([^']+)'/);
-if(match && match[1] !== APP_VERSION){ window.location.reload(); }
+if(match && match[1] !== APP_VERSION){ if(IMPORT_BUSY) return; window.location.reload(); }   // 批次上架中不自動更新，免得上到一半被重新載入
 }catch(e){}
 }
 // 省流量：從別的 App 切回網站時，距離上次抓商品太近就不重抓（拍照、回 LINE 訊息來回切不會一直下載）
